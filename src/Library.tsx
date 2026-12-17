@@ -1,0 +1,556 @@
+import { useState, type ReactNode } from "react";
+import {
+  Settings2,
+  Search,
+  Plus,
+  Folder,
+  FolderPlus,
+  Tags,
+  Ellipsis,
+  LibraryBig,
+  CheckCheck,
+  PanelLeft,
+  Cloud,
+  HardDrive,
+  Music2,
+  Check,
+  Tag,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { nanoid } from "nanoid";
+import { Sheet, Thumb } from "./common";
+import { batch, config, getSong, saveLibrary, useStore, warn } from "./store";
+import type { SongMeta, SongSummary } from "./model";
+import { Settings } from "./Settings";
+import Upload from "./Upload";
+import css from "./library.module.css";
+export default function Library() {
+  const { lib, status, count, ready } = useStore();
+  const [folder, F] = useState("*"),
+    [tag, T] = useState(""),
+    [q, Q] = useState(""),
+    [sort, S] = useState("recent"),
+    [modal, M] = useState(""),
+    [selected, B] = useState<string[]>([]),
+    [song, E] = useState<SongMeta>();
+  const close = () => {
+    M("");
+    E(undefined);
+  };
+  const songs = lib.songs
+    .filter(
+      (s) =>
+        (folder === "*" || folder === (s.folderId || "")) &&
+        (!tag || s.tagIds.includes(tag)) &&
+        [s.title, s.artist]
+          .join(" ")
+          .toLowerCase()
+          .includes(q.toLowerCase().trim()),
+    )
+    .sort((a, b) =>
+      sort === "name"
+        ? a.title.localeCompare(b.title, "zh")
+        : sort === "date"
+          ? b.createdAt.localeCompare(a.createdAt)
+          : (b.lastOpenedAt || b.createdAt).localeCompare(
+              a.lastOpenedAt || a.createdAt,
+            ),
+    );
+  function change(
+    kind: "tags" | "folders",
+    id?: string,
+    parentId: string | null = null,
+  ) {
+    const list = lib[kind],
+      item = list.find((x) => x.id === id);
+    const name = prompt(
+      (item ? "重命名（清空名称可删除）" : "新建") +
+        (kind === "tags" ? "标签" : parentId ? "子文件夹" : "文件夹"),
+      item?.name,
+    )?.trim();
+    if (name === undefined) return;
+    if (
+      !name &&
+      item &&
+      confirm("删除「" + item.name + "」？保留其中曲谱，子文件夹移至上一级。")
+    ) {
+      const folders = lib.folders
+        .filter((f) => f.id !== id)
+        .map((f) =>
+          f.parentId === id
+            ? { ...f, parentId: "parentId" in item ? item.parentId : null }
+            : f,
+        );
+      const tags = lib.tags.filter((t) => t.id !== id);
+      const ids = lib.songs
+        .filter((s) => s.folderId === item.id || s.tagIds.includes(item.id))
+        .map((s) => s.id);
+      batch(
+        ids,
+        (s) => ({
+          ...s,
+          tagIds: s.tagIds.filter((t) => t !== id),
+          folderId: s.folderId === id ? null : s.folderId,
+        }),
+        { ...lib, folders, tags },
+      ).catch(warn);
+      if (id === folder) F("*");
+      if (id === tag) T("");
+    } else if (name) {
+      const next = item
+        ? list.map((x) => (x.id === id ? { ...x, name } : x))
+        : [
+            ...list,
+            {
+              id: nanoid(),
+              name,
+              ...(kind === "tags"
+                ? { color: ["#269d91", "#ce8740", "#8286db"][list.length % 3] }
+                : { parentId, order: list.length }),
+            },
+          ];
+      saveLibrary({ ...lib, [kind]: next }).catch(warn);
+    }
+  }
+  function filter(id: string) {
+    F(id);
+    close();
+  }
+  function folders(parent: string | null = null, level = 0): ReactNode {
+    return lib.folders
+      .filter((f) => f.parentId === parent)
+      .map((f) => (
+        <div key={f.id}>
+          <div className="row" style={{ paddingLeft: Math.min(level, 4) * 10 }}>
+            <button
+              className="grow left"
+              aria-pressed={folder === f.id}
+              onClick={() => filter(f.id)}
+            >
+              <Folder />
+              {f.name}
+            </button>
+            <button
+              aria-label="新建子文件夹"
+              onClick={() => change("folders", undefined, f.id)}
+            >
+              <FolderPlus />
+            </button>
+            <button
+              aria-label="管理文件夹"
+              onClick={() => change("folders", f.id)}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+          {folders(f.id, level + 1)}
+        </div>
+      ));
+  }
+  const side = (
+    <>
+      <button
+        className="wide left"
+        aria-pressed={folder === "*"}
+        onClick={() => {
+          T("");
+          filter("*");
+        }}
+      >
+        <LibraryBig />
+        全部曲谱<span className={css.count}>{lib.songs.length}</span>
+      </button>
+      <header>
+        <h3>文件夹</h3>
+        <button aria-label="新建文件夹" onClick={() => change("folders")}>
+          <Plus />
+        </button>
+      </header>
+      <button
+        className="wide left"
+        aria-pressed={!folder}
+        onClick={() => filter("")}
+      >
+        <Folder />
+        未分类
+      </button>
+      {folders()}
+      <header>
+        <h3>标签</h3>
+        <button aria-label="新建标签" onClick={() => change("tags")}>
+          <Plus />
+        </button>
+      </header>
+      {!lib.tags.length && <small>用标签区分指弹、弹唱等曲风</small>}
+      {lib.tags.map((t) => (
+        <div key={t.id} className="row">
+          <button
+            className="grow left"
+            aria-pressed={t.id === tag}
+            onClick={() => {
+              T(t.id === tag ? "" : t.id);
+              close();
+            }}
+          >
+            <Tag color={t.color} />
+            {t.name}
+          </button>
+          <button aria-label="管理标签" onClick={() => change("tags", t.id)}>
+            <Ellipsis />
+          </button>
+        </div>
+      ))}
+    </>
+  );
+  const multi = modal === "multi";
+  function toggle(id: string) {
+    B(
+      selected.includes(id)
+        ? selected.filter((i) => i !== id)
+        : [...selected, id],
+    );
+  }
+  async function apply(edit?: (s: SongSummary) => SongSummary) {
+    if (
+      !edit &&
+      !confirm("确定删除所选的 " + selected.length + " 首曲谱及标注？")
+    )
+      return;
+    try {
+      await batch(selected, edit);
+      close();
+      B([]);
+    } catch (e) {
+      warn(e);
+    }
+  }
+  const add = (
+    <button className="primary" onClick={() => M("add")} disabled={!ready}>
+      <Plus />
+      导入曲谱
+    </button>
+  );
+  return (
+    <div className={css.home}>
+      <div className={css.top}>
+        <header>
+          <div className={css.brand}>
+            <svg viewBox="0 0 44 44">
+              <path
+                fill="currentColor"
+                d="M4 15C3 -2 41 -2 40 15Q39 31 22 43Q6 32 4 15"
+              />
+              <path
+                stroke="var(--surface)"
+                strokeWidth="2"
+                d="M10 13h24M11 18h22M13 23h18"
+              />
+              <circle cx="20" cy="18" r="4" fill="#ffc966" />
+            </svg>
+            弦页<small>TabReader</small>
+          </div>
+          <div className="row">
+            <button onClick={() => M("settings")}>
+              {config.demo ? <HardDrive /> : <Cloud />}
+              {count
+                ? "待同步 " + count
+                : status.length > 9
+                  ? "同步异常"
+                  : status}
+            </button>
+            <button aria-label="设置" onClick={() => M("settings")}>
+              <Settings2 />
+            </button>
+          </div>
+        </header>
+      </div>
+      <div className={css.layout}>
+        <aside>{side}</aside>
+        <main>
+          <header>
+            <h1>
+              {!folder
+                ? "未分类"
+                : lib.folders.find((f) => f.id === folder)?.name || "我的谱库"}
+            </h1>
+            {add}
+          </header>
+          <div className="row">
+            <button
+              className={css.mobile}
+              aria-label="分类"
+              onClick={() => M("filter")}
+            >
+              <PanelLeft />
+            </button>
+            <div className={css.search}>
+              <Search />
+              <input
+                type="search"
+                placeholder="搜索曲名、歌手"
+                value={q}
+                onChange={(e) => Q(e.target.value)}
+              />
+            </div>
+            <select
+              aria-label="排序"
+              value={sort}
+              onChange={(e) => S(e.target.value)}
+            >
+              <option value="recent">最近打开</option>
+              <option value="name">名称</option>
+              <option value="date">创建时间</option>
+            </select>
+          </div>
+          <header>
+            <small>{songs.length} 首曲谱</small>
+            {tag && (
+              <button onClick={() => T("")}>
+                <Tags />
+                {lib.tags.find((t) => t.id === tag)?.name} ×
+              </button>
+            )}
+            <button
+              onClick={() => {
+                B([]);
+                M(multi ? "" : "multi");
+              }}
+            >
+              <CheckCheck />
+              {multi ? "取消" : "多选"}
+            </button>
+          </header>
+          {!songs.length && (
+            <div className={css.empty}>
+              <svg viewBox="0 0 260 158">
+                <path
+                  d="M8 134Q124 116 248 131"
+                  stroke="currentColor"
+                  opacity=".18"
+                  fill="none"
+                />
+                <g transform="rotate(-9 110 90)">
+                  <rect
+                    x="65"
+                    y="21"
+                    width="116"
+                    height="112"
+                    rx="9"
+                    fill="var(--tint)"
+                    stroke="currentColor"
+                  />
+                  <rect
+                    x="75"
+                    y="15"
+                    width="116"
+                    height="112"
+                    rx="9"
+                    fill="var(--surface)"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                  />
+                  {[0, 1, 2, 3, 4, 5].map((n) => (
+                    <path
+                      key={n}
+                      d={"M90 " + (56 + n * 8) + "h86"}
+                      stroke="currentColor"
+                      opacity=".6"
+                    />
+                  ))}
+                  <path
+                    d="M91 35h35M92 56v40m5-40v40m77-40v40"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                  />
+                  <g fill="currentColor">
+                    {[0, 1, 2, 3].map((n) => (
+                      <circle key={n} cx={110 + n * 17} cy={88 - n * 8} r="4" />
+                    ))}
+                  </g>
+                </g>
+                <path
+                  fill="#ffc966"
+                  stroke="#142d33"
+                  strokeWidth="2"
+                  d="M164 102q1-21 39-15t-13 50q-18 14-26-35Z"
+                />
+                <path
+                  d="M42 82v-24l16-6v23M200 31l8-10m-3 17 15-4"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  fill="none"
+                />
+                <ellipse fill="currentColor" cx="37" cy="82" rx="7" ry="5" />
+                <ellipse fill="currentColor" cx="53" cy="75" rx="7" ry="5" />
+              </svg>
+              <h2>
+                {!ready
+                  ? "正在加载谱库"
+                  : lib.songs.length
+                    ? "没有匹配的曲谱"
+                    : "从第一首曲谱开始"}
+              </h2>
+              <p>
+                {lib.songs.length
+                  ? "换个关键词或清除筛选条件"
+                  : "导入图片或 PDF，也可以直接拍下手边的谱子。"}
+              </p>
+              {lib.songs.length ? (
+                <button
+                  onClick={() => {
+                    F("*");
+                    T("");
+                    Q("");
+                  }}
+                >
+                  清除筛选
+                </button>
+              ) : (
+                <button onClick={() => M("settings")}>
+                  <Cloud />
+                  连接 GitHub 谱库
+                </button>
+              )}
+            </div>
+          )}
+          {songs.map((s) => (
+            <article key={s.id}>
+              <Link
+                to={"/song/" + s.id}
+                onClick={(e) => {
+                  if (multi) {
+                    e.preventDefault();
+                    toggle(s.id);
+                  }
+                }}
+              >
+                {multi && (
+                  <button
+                    aria-label="选中"
+                    aria-pressed={selected.includes(s.id)}
+                  >
+                    {selected.includes(s.id) ? <Check /> : <Music2 />}
+                  </button>
+                )}
+                <Thumb src={s.thumbPath} />
+                <div className="grow">
+                  <b>{s.title}</b>
+                  <small>
+                    {s.artist || "未填写歌手"} · {s.pageCount} 页
+                  </small>
+                  <div className="wrap">
+                    {lib.tags
+                      .filter((t) => s.tagIds.includes(t.id))
+                      .map((t) => (
+                        <small
+                          key={t.id}
+                          style={{
+                            borderLeft: "3px solid " + t.color,
+                            paddingLeft: 5,
+                          }}
+                        >
+                          {t.name}
+                        </small>
+                      ))}
+                  </div>
+                </div>
+              </Link>
+              {!multi && (
+                <button
+                  aria-label="曲谱菜单"
+                  onClick={() => {
+                    B([s.id]);
+                    M("batch");
+                  }}
+                >
+                  <Ellipsis />
+                </button>
+              )}
+            </article>
+          ))}
+          {multi && (
+            <button
+              className="primary wide"
+              disabled={!selected.length}
+              onClick={() => M("batch")}
+            >
+              管理所选（{selected.length}）
+            </button>
+          )}
+        </main>
+      </div>
+      {modal === "filter" && (
+        <Sheet title="分类" close={close}>
+          {side}
+        </Sheet>
+      )}
+      {modal === "settings" && <Settings close={close} />}
+      {modal === "add" && (
+        <Upload
+          song={song}
+          folder={folder === "*" ? "" : folder}
+          close={close}
+        />
+      )}
+      {modal === "batch" && (
+        <Sheet title={"管理 " + selected.length + " 首曲谱"} close={close}>
+          <fieldset>
+            {selected.length === 1 && (
+              <button
+                onClick={() =>
+                  getSong(selected[0])
+                    .then((m) => {
+                      E(m);
+                      M("add");
+                    })
+                    .catch(warn)
+                }
+              >
+                编辑资料与页面
+              </button>
+            )}
+            <select
+              value="-"
+              onChange={(e) => {
+                const id = e.target.value;
+                apply((s) => ({ ...s, folderId: id || null }));
+              }}
+            >
+              <option disabled value="-">
+                移动到…
+              </option>
+              <option value="">未分类</option>
+              {lib.folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value=""
+              onChange={(e) => {
+                const id = e.target.value;
+                apply((s) => ({
+                  ...s,
+                  tagIds: [...new Set([...s.tagIds, id])],
+                }));
+              }}
+            >
+              <option disabled value="">
+                添加标签…
+              </option>
+              {lib.tags.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <button className="danger" onClick={() => apply()}>
+              删除曲谱
+            </button>
+          </fieldset>
+        </Sheet>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,141 @@
+.top {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.top header,
+.layout {
+  margin: auto;
+  max-width: 1170px;
+  padding: 14px 32px;
+}
+.brand,
+.search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.brand {
+  color: var(--accent);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-size: 22px;
+  white-space: nowrap;
+}
+.brand svg {
+  width: 38px;
+  height: 38px;
+}
+.brand small {
+  letter-spacing: -0.04em;
+  font: 600 17px Georgia;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 245px 1fr;
+  gap: 48px;
+  padding-top: 38px;
+}
+.layout aside {
+  border-right: 1px solid var(--line);
+  padding-right: 20px;
+}
+.layout aside header {
+  margin-top: 18px;
+}
+.layout main {
+  min-width: 0;
+}
+.layout main > header:first-child {
+  margin-bottom: 22px;
+}
+.layout main > header {
+  margin: 8px 0;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface);
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.search input {
+  border: none;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  color: var(--ink);
+}
+.count {
+  margin-left: auto;
+}
+.empty {
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(36px, 8vh, 92px) 18px;
+}
+.empty > svg {
+  width: 215px;
+  height: auto;
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+.empty button {
+  margin: auto;
+  color: var(--accent);
+  background: var(--tint);
+  padding: 0 18px;
+}
+.home article {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  margin-bottom: 9px;
+  border-radius: 14px;
+  padding: 6px 12px;
+}
+.home a {
+  flex: 1;
+  min-width: 0;
+  text-decoration: none;
+  color: inherit;
+  padding: 8px 0;
+  gap: 15px;
+}
+.home article small {
+  display: block;
+  margin-top: 4px;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 800px) {
+  .layout aside,
+  .brand small {
+    display: none;
+  }
+  .layout {
+    display: block;
+  }
+  .layout,
+  .top header {
+    padding: 10px 15px;
+  }
+  .layout {
+    padding-top: 22px;
+  }
+  .mobile {
+    display: flex;
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .layout select {
+    font-size: 14px;
+    padding: 0 4px;
+  }
+  .top button {
+    padding: 0 6px;
+  }
+}
