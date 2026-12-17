@@ -22,6 +22,7 @@ import type { SongMeta } from "./model";
 import {
   queue,
   config,
+  key,
   now,
   useStore,
   saveSong,
@@ -248,9 +249,14 @@ function View({ initial }: { initial: SongMeta }) {
     if (next >= count) setPlaying(false);
   }
   useEffect(() => {
-    if (!playing || paged) return;
+    if (!playing || paged) {
+      last.current = 0;
+      return;
+    }
     let frame = 0;
-    last.current = performance.now();
+    // This effect re-subscribes on every render; keep the running clock so
+    // re-renders (page/range changes) don't drop a frame of scroll distance.
+    if (!last.current) last.current = performance.now();
     function tick(t: number) {
       const ms = startAt.current - t;
       setDelay(Math.max(0, Math.ceil(ms / 1000)));
@@ -405,7 +411,7 @@ function View({ initial }: { initial: SongMeta }) {
             style={{ position: "relative", width, height: grid.y[count] + h }}
           >
             {m.pages.slice(range[0], range[1] + 1).map((p) => leaf(p.index))}
-            {!ink.active && editor.marks(grid.pixel, line, playing)}
+            {!ink.active && editor.marks(grid, line, playing)}
           </div>
         )}
       </div>
@@ -480,9 +486,12 @@ function View({ initial }: { initial: SongMeta }) {
                 编辑跳转
               </button>
               <button
-                onClick={() =>
-                  setTrigger(trigger === "auto" ? "manual" : "auto")
-                }
+                onClick={() => {
+                  const next = trigger === "auto" ? "manual" : "auto";
+                  setTrigger(next);
+                  config.trigger = next;
+                  localStorage.setItem(key, JSON.stringify(config));
+                }}
               >
                 {trigger === "auto" ? "自动" : "手动"}跳转
               </button>

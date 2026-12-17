@@ -31,6 +31,11 @@ export function useEditor(
       times: 1,
       trigger: "inherit",
       enabled: true,
+      // To Coda only makes sense after the D.S./D.C. jump: preselect the latest one.
+      activateAfter:
+        kind === "coda"
+          ? rules.filter((r) => r.kind === "ds" || r.kind === "dc").at(-1)?.id
+          : undefined,
     });
     setMode("from");
   }
@@ -181,7 +186,13 @@ export function useEditor(
         <button onClick={close}>取消</button>
       </div>
     ) : null;
-  function marks(pixel: (n: number) => number, line: number, playing: boolean) {
+  function marks(
+    grid: { pixel: (g: number) => number; globalAt: (px: number) => number; y: number[] },
+    line: number,
+    playing: boolean,
+  ) {
+    const pixel = grid.pixel,
+      count = grid.y.length - 1;
     const list = picking ? (mode === "to" && draft ? [draft] : []) : rules;
     return list.map((r, i) => {
       const start = pixel(at(r.from)) + line,
@@ -198,23 +209,13 @@ export function useEditor(
           btn.style.transform = "";
           btn.onpointermove = null;
           if (Math.abs(ev.clientY - init) < 2) return;
-          const page = document
-            .elementFromPoint(ev.clientX, ev.clientY)
-            ?.closest<HTMLElement>("[data-page]");
-          const delta = ev.clientY - init,
-            p = r[key].page;
-          const y = clamp(r[key].y + delta / (pixel(p + 1) - pixel(p)));
-          const rect = page?.getBoundingClientRect();
-          replace({
-            ...r,
-            [key]:
-              page && rect
-                ? {
-                    page: Number(page.dataset.page),
-                    y: clamp((ev.clientY - rect.top) / rect.height),
-                  }
-                : { page: p, y },
-          });
+          // Convert the pixel delta back through the layout so the mark can cross pages.
+          const g = clamp(
+            grid.globalAt(pixel(at(r[key])) + ev.clientY - init),
+            0,
+            count - 0.000001,
+          );
+          replace({ ...r, [key]: { page: Math.floor(g), y: g % 1 } });
         };
       }
       return (
