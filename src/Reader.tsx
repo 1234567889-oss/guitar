@@ -1,0 +1,149 @@
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent as PE} from 'react'
+import {useParams,Link} from 'react-router-dom'
+import {ArrowLeft,Maximize,Play,Pause,Minus,Plus,Settings2,ChevronLeft,ChevronRight} from 'lucide-react'
+import type {SongMeta} from './model'
+import {queue,config,now,useStore,saveSong,getSong,warn,errorText} from './store'
+import {Sheet} from './common'
+import {PageMedia,docs,fileBlob} from './PageMedia'
+import {layout,distance,clamp} from './core/layout'
+import './reader.css'
+export default function Reader(){
+ const {id}=useParams(),ready=useStore(s=>s.ready),lib=useStore(s=>s.lib)
+ const [meta,set]=useState<SongMeta>(),[error,E]=useState('')
+ const exists=lib.songs.some(s=>s.id===id)
+ useEffect(()=>{
+ if(!ready||!id||!exists)return
+ let alive=true
+ getSong(id).then(async m=>{
+ if(!alive)return
+ const song={...m,lastOpenedAt:now()}
+ set(song);await saveSong(song)
+ if(queue.backend)for(const p of m.pages){if(!alive)break;await fileBlob(p.file||(m.source.kind==='pdf'?m.source.file:m.source.files[p.index])).catch(()=>{})}
+ }).catch(e=>E(errorText(e)))
+ return()=>{alive=false;for(const doc of docs.values())doc.then(d=>d.destroy()).catch(()=>{});docs.clear()}
+ },[id,ready,exists])
+ if(!meta||meta.id!==id)return <section><Link to="/">← 返回谱库</Link>{error||(ready&&!exists?'暂无此谱，请等待同步':'正在打开曲谱…')}</section>
+ return <View initial={meta}/>
+}
+function View({initial}:{initial:SongMeta}){
+ const [m,M]=useState(initial),latest=useRef(m)
+ function edit(delta:Partial<SongMeta>){
+ const next={...latest.current,...delta};latest.current=next;M(next);saveSong(next).catch(warn)
+ }
+ const box=useRef<HTMLDivElement>(null),[size,Z]=useState([innerWidth,innerHeight]),[w,h]=size
+ const [zoom,zoomTo]=useState(1),[page,setPage]=useState(0),[spread,D]=useState(false),[controls,C]=useState(true),[settings,S]=useState(false),[hidden,H]=useState(false),[notice,N]=useState('')
+ const [playing,P]=useState(false),[delay,A]=useState(0),startAt=useRef(0)
+ const paged=m.viewMode==='page',count=m.pageCount,stepSize=spread&&w>h?2:1,width=w*zoom,line=h*m.readingLine
+ const grid=useMemo(()=>layout(m.pages.map(p=>p.aspect),width),[width,m.pages])
+ const g=useRef(0),last=useRef(0),top=useRef(0)
+ const [range,V]=useState([0,2])
+ function move(next:number){
+ const el=box.current;if(!el)return
+ g.current=clamp(next,0,count)
+ top.current=grid.pixel(g.current)
+ el.scrollTop=top.current
+ const a=Math.max(0,Math.floor(grid.globalAt(top.current-line))-2)
+ const b=Math.min(count-1,Math.floor(grid.globalAt(top.current+h-line))+2)
+ if(a!==range[0]||b!==range[1])V([a,b])
+ const i=Math.min(count-1,Math.floor(g.current))
+ if(i!==page)setPage(i)
+ }
+ useLayoutEffect(()=>{if(!paged)move(g.current)},[grid,h,line,paged])
+ useEffect(()=>{
+ const ro=new ResizeObserver(()=>Z([box.current!.clientWidth,box.current!.clientHeight]))
+ ro.observe(box.current!)
+ let lock:WakeLockSentinel|undefined,alive=true
+ async function wake(){
+ if(document.hidden)return
+ try{const l=await navigator.wakeLock.request('screen');if(!alive)void l.release();else lock=l}catch{N('当前无法保持屏幕常亮')}
+ }
+ wake();document.addEventListener('visibilitychange',wake)
+ return()=>{alive=false;ro.disconnect();lock?.release();document.removeEventListener('visibilitychange',wake)}
+ },[])
+ function play(){startAt.current=performance.now()+m.scroll.startDelaySec*1000;A(m.scroll.startDelaySec);P(true)}
+ function advance(next:number){move(next);if(next>=count)P(false)}
+ useEffect(()=>{
+ if(!playing||paged)return
+ let frame=0;last.current=performance.now()
+ function tick(t:number){
+ const ms=startAt.current-t
+ A(Math.max(0,Math.ceil(ms/1000)))
+ if(ms<=0)advance(grid.globalAt(top.current+distance(m.scroll.speed,width,clamp(t-last.current,0,100))))
+ last.current=t;frame=requestAnimationFrame(tick)
+ }
+ frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)
+ })
+ function turn(dir:number){
+ const i=clamp(page+dir*stepSize,0,count-1);setPage(i);g.current=i
+ }
+ const fingers=useRef(new Map<number,{x:number;y:number}>()).current
+ const gesture=useRef({x:0,y:0,moved:false,resume:false})
+ function down(e:PE<HTMLDivElement>){
+ if((e.target as HTMLElement).closest('button'))return
+ e.currentTarget.setPointerCapture(e.pointerId)
+ if(!fingers.size){gesture.current={x:e.clientX,y:e.clientY,moved:false,resume:playing};P(false)}
+ else gesture.current.moved=true
+ fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+ }
+ function pan(e:PE<HTMLDivElement>){
+ const prev=fingers.get(e.pointerId);if(!prev)return
+ const {clientX:x,clientY:y}=e,a=gesture.current
+ if(Math.hypot(x-a.x,y-a.y)>5)a.moved=true
+ const other=[...fingers.values()].find(p=>p!==prev)
+ if(!paged&&a.moved){
+ if(other)zoomTo(clamp(zoom*Math.hypot(x-other.x,y-other.y)/Math.max(1,Math.hypot(prev.x-other.x,prev.y-other.y)),1,4))
+ e.currentTarget.scrollLeft+=(prev.x-x)/(other?2:1)
+ dragTo(top.current+(prev.y-y)/(other?2:1))
+ }
+ fingers.set(e.pointerId,{x,y})
+ }
+ function dragTo(px:number){move(grid.globalAt(px))}
+ function up(e:PE<HTMLDivElement>){
+ if(!fingers.delete(e.pointerId)||fingers.size)return
+ const a=gesture.current,dx=e.clientX-a.x
+ if(e.type==='pointerup'){
+ if(paged&&Math.abs(dx)>45)turn(dx<0?1:-1)
+ else if(!a.moved){
+ if(paged&&(e.clientX<w/3||e.clientX>w*2/3))turn(e.clientX<w/3?-1:1)
+ else C(!controls)
+ }
+ }
+ if(a.resume&&(!a.moved||config.resume))P(true)
+ }
+ const speed=(n:number)=>edit({scroll:{...m.scroll,speed:clamp(n,1,300)}})
+ function leaf(i:number){
+ const aspect=m.pages[i].aspect,pw=paged?Math.min(w/stepSize,h/aspect):width
+ return <div className="leaf" key={i} data-page={i} style={{width:pw,height:aspect*pw,top:paged?undefined:line+grid.y[i]}}>
+ <PageMedia meta={m} index={i} width={pw}/>
+ </div>
+ }
+ return <div className="reader">
+ <div className={'viewport '+(paged?'paged':'')} ref={box} onPointerDown={down} onPointerMove={pan} onPointerCancel={up} onPointerUp={up} onWheel={e=>{if(!paged)dragTo(top.current+e.deltaY)}}>
+ {paged?m.pages.slice(page,page+stepSize).map(p=>leaf(p.index)):<div style={{position:'relative',width,height:grid.y[count]+h}}>{m.pages.slice(range[0],range[1]+1).map(p=>leaf(p.index))}</div>}
+ </div>
+ {!paged&&!hidden&&<div className="line" style={{top:line}}/>}
+ {playing&&delay>0&&<b className="delay">{delay}</b>}
+ {controls&&<>
+ <header className="bar head"><Link aria-label="返回谱库" to="/"><ArrowLeft/></Link><b className="grow">{m.title}</b>
+ <span>{page+1} / {count}</span>
+ <button aria-label="全屏" onClick={()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>N('当前浏览器不支持全屏'))}}><Maximize/></button>
+ <button aria-label="阅读设置" onClick={()=>{P(false);S(true)}}><Settings2/></button></header>
+ <div className="bar foot">
+ {notice&&<small onClick={()=>N('')}>{notice}</small>}
+ <div className="row">
+ {paged?<><button onClick={()=>turn(-1)}><ChevronLeft/>上一页</button><button onClick={()=>turn(1)}>下一页<ChevronRight/></button></>:<>
+ <button className="primary play" aria-label={playing?'暂停':'播放'} onClick={()=>playing?P(false):play()}>{playing?<Pause/>:<Play/>}</button>
+ <button aria-label="减速" onClick={()=>speed(m.scroll.speed-1)}><Minus/></button>
+ <input className="grow" type="range" min="1" max="300" aria-label="速度" value={m.scroll.speed} onChange={e=>speed(+e.target.value)}/>
+ <button aria-label="加速" onClick={()=>speed(m.scroll.speed+1)}><Plus/></button><b>{m.scroll.speed}</b></>}
+ <button onClick={()=>{P(false);edit({viewMode:paged?'scroll':'page'})}}>{paged?'滚动':'翻页'}</button></div>
+ </div></>}
+ {settings&&<Sheet title="阅读设置" close={()=>S(false)}><fieldset>
+ <label>开始倒计时 · {m.scroll.startDelaySec} 秒<input type="range" min="0" max="10" value={m.scroll.startDelaySec} onChange={e=>edit({scroll:{...m.scroll,startDelaySec:+e.target.value}})}/></label>
+ <label>阅读线位置 · {Math.round(m.readingLine*100)}%<input type="range" min="0" max="1" step=".01" value={m.readingLine} onChange={e=>edit({readingLine:+e.target.value})}/></label>
+ <label><input type="checkbox" checked={!hidden} onChange={()=>H(!hidden)}/>显示阅读线</label>
+ <label><input type="checkbox" checked={spread} onChange={()=>D(!spread)}/>横屏翻页时显示双页</label>
+ <button onClick={()=>zoomTo(1)}>恢复原始宽度</button>
+ </fieldset></Sheet>}
+ </div>
+}

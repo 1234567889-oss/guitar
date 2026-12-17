@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import { HashRouter, Route, Routes } from "react-router-dom";
+import Reader from "./Reader";
 import Library from "./Library";
 import { config, start, warn } from "./store";
 import "./style.css";
@@ -29,7 +30,7 @@ function App() {
     );
   return (
     <HashRouter>
-      <Routes>
+      <Routes><Route path="/song/:id" element={<Reader/>}/>
         <Route path="*" element={<Library />} />
       </Routes>
     </HashRouter>
