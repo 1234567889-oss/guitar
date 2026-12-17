@@ -13,3 +13,16 @@
 .foot .play{height:54px;width:54px;border-radius:50%}
 .foot input{padding:0}
 .delay{position:absolute;top:45%;left:50%;transform:translateX(-50%);font-size:50px;color:white;background:#142d33dd;padding:10px 34px;border-radius:20px;pointer-events:none}
+.mark{position:absolute;left:0;width:100%;border-radius:0;background:linear-gradient(transparent 47%,currentColor 48% 52%,transparent 53%);color:#c32d39;justify-content:start;touch-action:none}
+.mark.to{color:#007941;justify-content:end}
+.mark span{background:#fffffff0;padding-inline:6px;border-radius:3px}
+.mark:disabled,.arrow{pointer-events:none}
+.arrow{position:absolute;border-right:2px solid #8f671d;color:#8f671d;width:10px}
+.arrow b{position:absolute;bottom:0}
+.hint,.offer{position:absolute;display:flex;align-items:center;justify-content:center;left:50%;transform:translateX(-50%);white-space:nowrap;box-shadow:0 4px 20px #0003}
+.hint{top:8px;background:var(--surface);border-radius:10px;padding:2px 8px}
+.offer{bottom:min(165px,48vh);height:62px;font-size:18px}
+.offer:active{transform:translateX(-50%)}
+.counts{display:block;text-align:center;white-space:nowrap;overflow:auto}
+.flash{height:6px;background:#ffbd40}
+@media(max-height:500px){.foot{max-height:38vh;overflow:auto}.head{max-width:500px}.foot .play{height:44px}}

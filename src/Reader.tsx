@@ -6,6 +6,8 @@ import {queue,config,now,useStore,saveSong,getSong,warn,errorText} from './store
 import {Sheet} from './common'
 import {PageMedia,docs,fileBlob} from './PageMedia'
 import {layout,distance,clamp} from './core/layout'
+import {step,flip,confirmManual,reset,at,type Result} from './core/jumpEngine'
+import {useEditor} from './JumpEditor'
 import './reader.css'
 export default function Reader(){
  const {id}=useParams(),ready=useStore(s=>s.ready),lib=useStore(s=>s.lib)
@@ -61,7 +63,33 @@ function View({initial}:{initial:SongMeta}){
  return()=>{alive=false;ro.disconnect();lock?.release();document.removeEventListener('visibilitychange',wake)}
  },[])
  function play(){startAt.current=performance.now()+m.scroll.startDelaySec*1000;A(m.scroll.startDelaySec);P(true)}
- function advance(next:number){move(next);if(next>=count)P(false)}
+ const [state,setState]=useState(reset),engine=useRef(state),[trigger,G]=useState(config.trigger)
+ const [flash,F]=useState(false),animation=useRef(0)
+ const rules=m.jumpRules
+ function update(s:typeof state){if(engine.current!==s){engine.current=s;setState(s)}}
+ function resetRound(){cancelAnimationFrame(animation.current);animation.current=0;update(reset());setPage(0);g.current=0;if(!paged)move(0)}
+ const editor=useEditor(rules,jumpRules=>{edit({jumpRules});update(reset())})
+ useEffect(()=>()=>cancelAnimationFrame(animation.current),[])
+ function handle({state,action}:Result){
+ update(state)
+ if(action.type!=='jump')return false
+ const dest=rules.find(r=>r.id===action.ruleId)!.to
+ if(paged){setPage(dest.page);g.current=dest.page;return true}
+ const from=top.current,to=grid.pixel(at(dest)),t0=performance.now()
+ function animate(t:number){
+ const progress=clamp((t-t0)/150)
+ move(grid.globalAt(from+(to-from)*progress))
+ if(progress<1)animation.current=requestAnimationFrame(animate)
+ else{animation.current=0;F(true);setTimeout(()=>F(false),430)}
+ }
+ animation.current=requestAnimationFrame(animate)
+ return true
+ }
+ function check(next:number,drag=false){
+ const armed=engine.current.pendingManual?.armedAtG??g.current
+ return handle(step(rules,engine.current,g.current,next,{globalTrigger:trigger,isUserDrag:drag,isJump:false,screenSpanG:grid.globalAt(grid.pixel(armed)+h)-armed}))
+ }
+ function advance(next:number){if(animation.current||check(next))return;move(next);if(next>=count)P(false)}
  useEffect(()=>{
  if(!playing||paged)return
  let frame=0;last.current=performance.now()
@@ -74,12 +102,17 @@ function View({initial}:{initial:SongMeta}){
  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame)
  })
  function turn(dir:number){
+ if(dir>0){
+ const res=flip(rules,engine.current,page,stepSize,trigger)
+ if(handle(res)||res.action.type==='offerManual')return
+ }else update({...engine.current,pendingManual:null})
  const i=clamp(page+dir*stepSize,0,count-1);setPage(i);g.current=i
  }
  const fingers=useRef(new Map<number,{x:number;y:number}>()).current
  const gesture=useRef({x:0,y:0,moved:false,resume:false})
  function down(e:PE<HTMLDivElement>){
  if((e.target as HTMLElement).closest('button'))return
+ cancelAnimationFrame(animation.current);animation.current=0
  e.currentTarget.setPointerCapture(e.pointerId)
  if(!fingers.size){gesture.current={x:e.clientX,y:e.clientY,moved:false,resume:playing};P(false)}
  else gesture.current.moved=true
@@ -97,14 +130,17 @@ function View({initial}:{initial:SongMeta}){
  }
  fingers.set(e.pointerId,{x,y})
  }
- function dragTo(px:number){move(grid.globalAt(px))}
+ function dragTo(px:number){const next=grid.globalAt(px);if(next<.01)update(reset());else check(next,true);move(next)}
  function up(e:PE<HTMLDivElement>){
  if(!fingers.delete(e.pointerId)||fingers.size)return
  const a=gesture.current,dx=e.clientX-a.x
  if(e.type==='pointerup'){
  if(paged&&Math.abs(dx)>45)turn(dx<0?1:-1)
  else if(!a.moved){
- if(paged&&(e.clientX<w/3||e.clientX>w*2/3))turn(e.clientX<w/3?-1:1)
+ if(editor.picking){
+ const value=clamp(grid.globalAt(top.current+e.clientY-line),0,count-.000001)
+ editor.pick({page:Math.floor(value),y:value%1})
+ }else if(paged&&(e.clientX<w/3||e.clientX>w*2/3))turn(e.clientX<w/3?-1:1)
  else C(!controls)
  }
  }
@@ -119,16 +155,20 @@ function View({initial}:{initial:SongMeta}){
  }
  return <div className="reader">
  <div className={'viewport '+(paged?'paged':'')} ref={box} onPointerDown={down} onPointerMove={pan} onPointerCancel={up} onPointerUp={up} onWheel={e=>{if(!paged)dragTo(top.current+e.deltaY)}}>
- {paged?m.pages.slice(page,page+stepSize).map(p=>leaf(p.index)):<div style={{position:'relative',width,height:grid.y[count]+h}}>{m.pages.slice(range[0],range[1]+1).map(p=>leaf(p.index))}</div>}
+ {paged?m.pages.slice(page,page+stepSize).map(p=>leaf(p.index)):<div style={{position:'relative',width,height:grid.y[count]+h}}>{m.pages.slice(range[0],range[1]+1).map(p=>leaf(p.index))}{editor.marks(grid.pixel,line,playing)}</div>}
  </div>
- {!paged&&!hidden&&<div className="line" style={{top:line}}/>}
+ {!paged&&(!hidden||flash)&&<div className={flash?'line flash':'line'} style={{top:line}}/>}
  {playing&&delay>0&&<b className="delay">{delay}</b>}
- {controls&&<>
+ {editor.overlay}
+ {state.pendingManual&&<button className="offer primary" onClick={()=>handle(confirmManual(rules,engine.current))}>↩ 跳回 {rules.find(r=>r.id===state.pendingManual?.ruleId)?.label}</button>}
+ {controls&&!editor.picking&&<>
  <header className="bar head"><Link aria-label="返回谱库" to="/"><ArrowLeft/></Link><b className="grow">{m.title}</b>
  <span>{page+1} / {count}</span>
  <button aria-label="全屏" onClick={()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>N('当前浏览器不支持全屏'))}}><Maximize/></button>
  <button aria-label="阅读设置" onClick={()=>{P(false);S(true)}}><Settings2/></button></header>
  <div className="bar foot">
+ <div className="row jumpbar"><button onClick={()=>{P(false);if(paged)edit({viewMode:'scroll'});editor.open()}}>编辑跳转</button><button onClick={()=>G(trigger==='auto'?'manual':'auto')}>{trigger==='auto'?'自动':'手动'}跳转</button><button onClick={resetRound}>重置轮次</button></div>
+ {rules.length>0&&<small className="counts">{rules.map(r=>r.label+' '+(state.fired[r.id]||0)+'/'+r.times).join('　')}</small>}
  {notice&&<small onClick={()=>N('')}>{notice}</small>}
  <div className="row">
  {paged?<><button onClick={()=>turn(-1)}><ChevronLeft/>上一页</button><button onClick={()=>turn(1)}>下一页<ChevronRight/></button></>:<>

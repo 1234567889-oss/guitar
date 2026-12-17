@@ -13,3 +13,10 @@
 - 文件包括 src/main.tsx、Reader.tsx、PageMedia.tsx、reader.css、core/layout.ts 及测试、playwright.config.ts、e2e/reader.pw.ts。
 - npm run lint、npm run test（4 项）、npm run build 通过。Chrome 390×844 冒烟测试通过，覆盖三图导入、滚动、翻页与速度持久化。
 - 自行决定事项。谱首与谱尾留空，方便阅读线对齐。单帧时间差上限 100 毫秒以避免后台切回时跳过大段曲谱。双指缩放以阅读线为锚。定时翻页为加分项，未实现。常亮和 20 页性能待安卓实测。
+
+## M3 跳转引擎
+
+- 完成五类规则、点击选点、拖线、列表管理、次数、依赖、全局和单条方式、滚动与翻页触发、手动确认与过期、轮次重置、动画和计数。
+- 文件包括 src/core/jumpEngine.ts、jumpEngine.test.ts、JumpEditor.tsx、Reader.tsx、reader.css 和 e2e/reader.pw.ts。
+- npm run lint、npm run test（累计 13 项，含规定的七种情形）、npm run build 通过。Chrome 实测点选两个位置，自动反复、重置、手动确认和计数通过。
+- 自行决定事项。翻页模式进入编辑时切到滚动便于精确选点。D.C. 自动定位谱首。手动翻页遇到提示时停在原页，再次向前翻表示放弃。双页按当前两页中首个有效触发点处理。循环依赖无法生效，编辑时需避免。
