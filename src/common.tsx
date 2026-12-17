@@ -39,6 +39,20 @@ export function Sheet({
     </dialog>
   );
 }
+// Large libraries (hundreds of songs) would otherwise fire one GitHub API
+// request per card on first open; limit concurrency and wait for visibility.
+let active = 0;
+const waiting: (() => void)[] = [];
+async function limited<T>(job: () => Promise<T>) {
+  if (active >= 6) await new Promise<void>((r) => waiting.push(r));
+  active++;
+  try {
+    return await job();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
 export function Thumb({
   src,
   angle = 0,
@@ -46,12 +60,31 @@ export function Thumb({
   src?: Blob | string;
   angle?: number;
 }) {
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(""),
+    [el, setEl] = useState<Element | null>(null),
+    [seen, setSeen] = useState(
+      typeof src !== "string" || !("IntersectionObserver" in window),
+    );
+  useEffect(() => {
+    if (seen || !el) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setSeen(true);
+      },
+      { rootMargin: "400px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [el, seen]);
   useEffect(() => {
     let done = false,
       u = "";
-    if (src)
-      Promise.resolve(typeof src === "string" ? queue.read(src) : src)
+    if (src && seen)
+      Promise.resolve(
+        typeof src === "string"
+          ? limited(() => (done ? Promise.resolve(undefined) : queue.read(src)))
+          : src,
+      )
         .then((b) => {
           if (b && !done) setUrl((u = URL.createObjectURL(b)));
         })
@@ -60,15 +93,16 @@ export function Thumb({
       done = true;
       URL.revokeObjectURL(u);
     };
-  }, [src]);
+  }, [src, seen]);
   return url ? (
     <img
+      ref={setEl}
       style={{ transform: "rotate(" + angle + "deg)" }}
       loading="lazy"
       src={url}
       alt=""
     />
   ) : (
-    <Music2 />
+    <Music2 ref={setEl} />
   );
 }
