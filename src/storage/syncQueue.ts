@@ -1,5 +1,6 @@
 import { Cache, type Entry } from "./cache";
-import type { Backend } from "./github";
+import { merge } from "./merge";
+import { Conflict, type Backend } from "./github";
 import { nanoid } from "nanoid";
 export const json = (value: unknown) =>
   new Blob([JSON.stringify(value)], { type: "application/json" });
@@ -12,9 +13,10 @@ export class Queue {
   constructor(
     name: string,
     public backend?: Backend,
-    public notify = (status: string, count: number) => {
+    public notify = (status: string, count: number, total?: number) => {
       void status;
       void count;
+      void total;
     },
   ) {
     this.db = new Cache(name);
@@ -49,7 +51,16 @@ export class Queue {
     const old = await this.db.files.get(path);
     if (!this.backend || old?.dirty || (!refresh && old)) return old?.blob;
     const file = await this.backend.read(path);
-    if (!file) return old?.blob;
+    if (!file) {
+      if (refresh && old && path.endsWith("/annotations.json")) {
+        await this.db.transaction("rw", this.db.files, async () => {
+          if ((await this.db.files.get(path))?.rev === old.rev)
+            await this.db.files.delete(path);
+        });
+        return undefined;
+      }
+      return old?.blob;
+    }
     const base = path.endsWith(".json") ? await file.blob.text() : undefined;
     return this.db.transaction("rw", this.db.files, async () => {
       const now = await this.db.files.get(path);
@@ -71,25 +82,67 @@ export class Queue {
   }
   private async push(row: Entry) {
     if (!this.backend) return;
-    const { path, blob } = row;
-    const sha =
-      blob || row.sha
-        ? await this.backend.write(path, blob, row.sha)
-        : undefined;
+    const { path } = row;
+    let { blob, sha } = row;
+    if (!blob && !sha) sha = (await this.backend.read(path))?.sha;
+    for (let attempt = 0; blob || sha; attempt++) {
+      try {
+        sha = await this.backend.write(path, blob, sha);
+        break;
+      } catch (e) {
+        if (!(e instanceof Conflict) || attempt >= 2) throw e;
+        const other = await this.backend.read(path);
+        sha = other?.sha;
+        if (!other || !blob) continue;
+        if (!path.endsWith(".json")) {
+          if (other.blob.size !== blob.size) throw e;
+          break;
+        }
+        const remote = JSON.parse(await other.blob.text());
+        blob = json(
+          merge(
+            row.base ? JSON.parse(row.base) : undefined,
+            JSON.parse(await blob.text()),
+            remote,
+            row.time >= (remote.updatedAt || ""),
+          ),
+        );
+      }
+    }
     const base = blob && path.endsWith(".json") ? await blob.text() : undefined;
-    await this.db.transaction("rw", this.db.files, async () => {
+    // Reapply edits made during a conflicting upload on top of the merged version.
+    // Blob.text() must run outside the short IndexedDB transaction.
+    for (;;) {
       const now = await this.db.files.get(path);
-      if (now)
+      if (!now) return;
+      const dirty = now.rev !== row.rev;
+      let next = dirty ? now.blob : blob;
+      if (dirty && now.blob && row.blob && blob !== row.blob && base) {
+        next = json(
+          merge(
+            JSON.parse(await row.blob.text()),
+            JSON.parse(await now.blob.text()),
+            JSON.parse(base),
+          ),
+        );
+      }
+      const saved = await this.db.transaction("rw", this.db.files, async () => {
+        if ((await this.db.files.get(path))?.rev !== now.rev) return false;
         await this.db.files.put({
           ...now,
+          blob: next,
           sha,
           base,
-          dirty: Number(now.rev !== row.rev),
+          dirty: Number(dirty),
         });
-    });
+        return true;
+      });
+      if (saved) return;
+    }
   }
   sync() {
     if (!this.backend) return Promise.resolve();
+    clearTimeout(this.timer);
     if (!this.running)
       this.running = this.flush().finally(() => {
         this.running = undefined;
@@ -101,15 +154,25 @@ export class Queue {
     const priority = (r: Entry) =>
       !r.blob ? 3 : r.path === indexPath ? 2 : r.path.endsWith(".json") ? 1 : 0;
     try {
-      this.notify("正在同步", rows.length);
-      for (const row of rows.sort((a, b) => priority(a) - priority(b)))
+      this.notify("正在同步", rows.length, rows.length);
+      await this.backend?.checkPrivate?.();
+      let remaining = rows.length;
+      for (const row of rows.sort((a, b) => priority(a) - priority(b))) {
         await this.push(row);
+        this.notify("正在同步", --remaining, rows.length);
+      }
       await this.read(indexPath, true);
       const count = await this.count();
       this.notify(count ? "等待同步" : "已同步", count);
       if (count) this.schedule();
     } catch (e) {
-      this.notify(navigator.onLine ? String(e) : "已离线", await this.count());
+      const message =
+        e instanceof TypeError
+          ? "无法连接 GitHub，请检查网络"
+          : e instanceof Error
+            ? e.message
+            : "同步失败，请重试";
+      this.notify(navigator.onLine ? message : "已离线", await this.count());
       this.schedule(30000);
     }
   }

@@ -40,6 +40,20 @@
     --btn: #142d33;
   }
 }
+.upload-item {
+  gap: 3px;
+}
+@media (max-width: 360px) {
+  .upload-item img {
+    width: 36px;
+  }
+  .upload-item button {
+    padding: 0;
+  }
+  .upload-item .grow {
+    font-size: 12px;
+  }
+}
 * {
   box-sizing: border-box;
 }

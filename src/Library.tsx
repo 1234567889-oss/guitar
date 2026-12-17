@@ -25,17 +25,17 @@ import { Settings } from "./Settings";
 import Upload from "./Upload";
 import css from "./library.module.css";
 export default function Library() {
-  const { lib, status, count, ready } = useStore();
-  const [folder, F] = useState("*"),
-    [tag, T] = useState(""),
-    [q, Q] = useState(""),
-    [sort, S] = useState("recent"),
-    [modal, M] = useState(""),
-    [selected, B] = useState<string[]>([]),
-    [song, E] = useState<SongMeta>();
+  const { lib, status, count, ready, total } = useStore();
+  const [folder, setFolder] = useState("*"),
+    [tag, setTag] = useState(""),
+    [q, setQuery] = useState(""),
+    [sort, setSort] = useState("recent"),
+    [modal, setModal] = useState(""),
+    [selected, setSelected] = useState<string[]>([]),
+    [song, setSong] = useState<SongMeta>();
   const close = () => {
-    M("");
-    E(undefined);
+    setModal("");
+    setSong(undefined);
   };
   const songs = lib.songs
     .filter(
@@ -94,8 +94,8 @@ export default function Library() {
         }),
         { ...lib, folders, tags },
       ).catch(warn);
-      if (id === folder) F("*");
-      if (id === tag) T("");
+      if (id === folder) setFolder("*");
+      if (id === tag) setTag("");
     } else if (name) {
       const next = item
         ? list.map((x) => (x.id === id ? { ...x, name } : x))
@@ -113,7 +113,7 @@ export default function Library() {
     }
   }
   function filter(id: string) {
-    F(id);
+    setFolder(id);
     close();
   }
   function folders(parent: string | null = null, level = 0): ReactNode {
@@ -153,7 +153,7 @@ export default function Library() {
         className="wide left"
         aria-pressed={folder === "*"}
         onClick={() => {
-          T("");
+          setTag("");
           filter("*");
         }}
       >
@@ -188,7 +188,7 @@ export default function Library() {
             className="grow left"
             aria-pressed={t.id === tag}
             onClick={() => {
-              T(t.id === tag ? "" : t.id);
+              setTag(t.id === tag ? "" : t.id);
               close();
             }}
           >
@@ -204,7 +204,7 @@ export default function Library() {
   );
   const multi = modal === "multi";
   function toggle(id: string) {
-    B(
+    setSelected(
       selected.includes(id)
         ? selected.filter((i) => i !== id)
         : [...selected, id],
@@ -219,13 +219,17 @@ export default function Library() {
     try {
       await batch(selected, edit);
       close();
-      B([]);
+      setSelected([]);
     } catch (e) {
       warn(e);
     }
   }
   const add = (
-    <button className="primary" onClick={() => M("add")} disabled={!ready}>
+    <button
+      className="primary"
+      onClick={() => setModal("add")}
+      disabled={!ready}
+    >
       <Plus />
       导入曲谱
     </button>
@@ -250,20 +254,30 @@ export default function Library() {
             弦页<small>TabReader</small>
           </div>
           <div className="row">
-            <button onClick={() => M("settings")}>
+            <button onClick={() => setModal("settings")}>
               {config.demo ? <HardDrive /> : <Cloud />}
-              {count
-                ? "待同步 " + count
-                : status.length > 9
-                  ? "同步异常"
-                  : status}
+              {total
+                ? "同步 " + (total - count) + "/" + total
+                : count
+                  ? "待同步 " + count
+                  : status.length > 9
+                    ? "同步异常"
+                    : status}
             </button>
-            <button aria-label="设置" onClick={() => M("settings")}>
+            <button aria-label="设置" onClick={() => setModal("settings")}>
               <Settings2 />
             </button>
           </div>
         </header>
       </div>
+      {total > 0 && (
+        <progress
+          className={css.progress}
+          aria-label="同步进度"
+          max={total}
+          value={total - count}
+        />
+      )}
       <div className={css.layout}>
         <aside>{side}</aside>
         <main>
@@ -279,7 +293,7 @@ export default function Library() {
             <button
               className={css.mobile}
               aria-label="分类"
-              onClick={() => M("filter")}
+              onClick={() => setModal("filter")}
             >
               <PanelLeft />
             </button>
@@ -289,13 +303,13 @@ export default function Library() {
                 type="search"
                 placeholder="搜索曲名、歌手"
                 value={q}
-                onChange={(e) => Q(e.target.value)}
+                onChange={(e) => setQuery(e.target.value)}
               />
             </div>
             <select
               aria-label="排序"
               value={sort}
-              onChange={(e) => S(e.target.value)}
+              onChange={(e) => setSort(e.target.value)}
             >
               <option value="recent">最近打开</option>
               <option value="name">名称</option>
@@ -305,15 +319,15 @@ export default function Library() {
           <header>
             <small>{songs.length} 首曲谱</small>
             {tag && (
-              <button onClick={() => T("")}>
+              <button onClick={() => setTag("")}>
                 <Tags />
                 {lib.tags.find((t) => t.id === tag)?.name} ×
               </button>
             )}
             <button
               onClick={() => {
-                B([]);
-                M(multi ? "" : "multi");
+                setSelected([]);
+                setModal(multi ? "" : "multi");
               }}
             >
               <CheckCheck />
@@ -398,15 +412,15 @@ export default function Library() {
               {lib.songs.length ? (
                 <button
                   onClick={() => {
-                    F("*");
-                    T("");
-                    Q("");
+                    setFolder("*");
+                    setTag("");
+                    setQuery("");
                   }}
                 >
                   清除筛选
                 </button>
               ) : (
-                <button onClick={() => M("settings")}>
+                <button onClick={() => setModal("settings")}>
                   <Cloud />
                   连接 GitHub 谱库
                 </button>
@@ -425,12 +439,13 @@ export default function Library() {
                 }}
               >
                 {multi && (
-                  <button
+                  <span
+                    role="checkbox"
+                    aria-checked={selected.includes(s.id)}
                     aria-label="选中"
-                    aria-pressed={selected.includes(s.id)}
                   >
                     {selected.includes(s.id) ? <Check /> : <Music2 />}
-                  </button>
+                  </span>
                 )}
                 <Thumb src={s.thumbPath} />
                 <div className="grow">
@@ -459,8 +474,8 @@ export default function Library() {
                 <button
                   aria-label="曲谱菜单"
                   onClick={() => {
-                    B([s.id]);
-                    M("batch");
+                    setSelected([s.id]);
+                    setModal("batch");
                   }}
                 >
                   <Ellipsis />
@@ -472,7 +487,7 @@ export default function Library() {
             <button
               className="primary wide"
               disabled={!selected.length}
-              onClick={() => M("batch")}
+              onClick={() => setModal("batch")}
             >
               管理所选（{selected.length}）
             </button>
@@ -500,8 +515,8 @@ export default function Library() {
                 onClick={() =>
                   getSong(selected[0])
                     .then((m) => {
-                      E(m);
-                      M("add");
+                      setSong(m);
+                      setModal("add");
                     })
                     .catch(warn)
                 }

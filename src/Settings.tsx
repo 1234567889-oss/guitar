@@ -3,25 +3,26 @@ import { config, key, queue, useStore, errorText } from "./store";
 import { GitHub } from "./storage/github";
 import { Sheet } from "./common";
 export function Settings({ close }: { close: () => void }) {
-  const [s, set] = useState(config),
-    [msg, M] = useState(""),
-    { status, count } = useStore();
+  const [s, setSettings] = useState(config),
+    [msg, setMessage] = useState(""),
+    { status, count, total } = useStore();
   async function test() {
-    M("正在测试…");
+    setMessage("正在测试…");
     try {
       await new GitHub(s.repo, s.token).test();
-      M("读写成功");
+      setMessage("读写成功");
     } catch (e) {
-      M(errorText(e));
+      setMessage(errorText(e));
     }
   }
   function save() {
-    if (s.pin && !/^\d{4,6}$/.test(s.pin)) return M("请输入 4 至 6 位数字");
+    if (s.pin && !/^\d{4,6}$/.test(s.pin))
+      return setMessage("请输入 4 至 6 位数字");
     if (!s.demo)
       try {
         new GitHub(s.repo, s.token);
       } catch (e) {
-        return M(errorText(e));
+        return setMessage(errorText(e));
       }
     localStorage.setItem(key, JSON.stringify(s));
     location.reload();
@@ -30,6 +31,9 @@ export function Settings({ close }: { close: () => void }) {
     <Sheet title="设置" close={close}>
       <fieldset>
         <h3>谱库同步</h3>
+        {total > 0 && (
+          <progress aria-label="同步进度" max={total} value={total - count} />
+        )}
         <div className="row">
           <small className="grow">
             {status} · 待同步 {count}
@@ -42,7 +46,7 @@ export function Settings({ close }: { close: () => void }) {
           <input
             type="checkbox"
             checked={s.demo}
-            onChange={(e) => set({ ...s, demo: e.target.checked })}
+            onChange={(e) => setSettings({ ...s, demo: e.target.checked })}
           />
           演示模式（不连 GitHub，仅本地）
         </label>
@@ -53,7 +57,9 @@ export function Settings({ close }: { close: () => void }) {
               私有仓库
               <input
                 value={s.repo}
-                onChange={(e) => set({ ...s, repo: e.target.value.trim() })}
+                onChange={(e) =>
+                  setSettings({ ...s, repo: e.target.value.trim() })
+                }
                 placeholder="用户名/tabreader-data"
               />
             </label>
@@ -63,7 +69,9 @@ export function Settings({ close }: { close: () => void }) {
                 type="password"
                 autoComplete="off"
                 value={s.token}
-                onChange={(e) => set({ ...s, token: e.target.value.trim() })}
+                onChange={(e) =>
+                  setSettings({ ...s, token: e.target.value.trim() })
+                }
               />
             </label>
             <small>
@@ -72,12 +80,46 @@ export function Settings({ close }: { close: () => void }) {
             <button onClick={test}>测试读写权限</button>
           </>
         )}
+        <div className="row">
+          <button
+            onClick={async () => {
+              setMessage("正在导出…");
+              try {
+                await (await import("./storage/export")).backup();
+                setMessage("已生成压缩包");
+              } catch (e) {
+                setMessage(errorText(e));
+              }
+            }}
+          >
+            导出全部数据
+          </button>
+          <button
+            className="danger"
+            disabled={count > 0}
+            onClick={async () => {
+              if (await queue.count()) return setMessage("请先同步");
+              if (
+                confirm(
+                  config.demo
+                    ? "将永久删除本地演示谱库，包括所有曲谱和标注。确定清空？"
+                    : "清空本机已同步的谱库缓存？需联网重新下载。",
+                )
+              ) {
+                await queue.db.files.clear();
+                location.reload();
+              }
+            }}
+          >
+            清空本地缓存
+          </button>
+        </div>
         <h3>阅读偏好</h3>
         <label>
           主题
           <select
             value={s.theme}
-            onChange={(e) => set({ ...s, theme: e.target.value })}
+            onChange={(e) => setSettings({ ...s, theme: e.target.value })}
           >
             <option value="system">跟随系统</option>
             <option value="light">浅色</option>
@@ -92,7 +134,7 @@ export function Settings({ close }: { close: () => void }) {
             max="1"
             step=".01"
             value={s.line}
-            onChange={(e) => set({ ...s, line: +e.target.value })}
+            onChange={(e) => setSettings({ ...s, line: +e.target.value })}
           />
         </label>
         <label>
@@ -100,7 +142,7 @@ export function Settings({ close }: { close: () => void }) {
           <select
             value={s.trigger}
             onChange={(e) =>
-              set({ ...s, trigger: e.target.value as typeof s.trigger })
+              setSettings({ ...s, trigger: e.target.value as typeof s.trigger })
             }
           >
             <option value="auto">自动</option>
@@ -111,7 +153,7 @@ export function Settings({ close }: { close: () => void }) {
           <input
             type="checkbox"
             checked={s.resume}
-            onChange={(e) => set({ ...s, resume: e.target.checked })}
+            onChange={(e) => setSettings({ ...s, resume: e.target.checked })}
           />
           拖动后继续滚动
         </label>
@@ -122,7 +164,7 @@ export function Settings({ close }: { close: () => void }) {
             inputMode="numeric"
             placeholder="4 至 6 位数字，留空关闭"
             value={s.pin}
-            onChange={(e) => set({ ...s, pin: e.target.value })}
+            onChange={(e) => setSettings({ ...s, pin: e.target.value })}
           />
         </label>
         <b role="status">{msg}</b>

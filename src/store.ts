@@ -26,13 +26,14 @@ export const useStore = create(() => ({
   lib: empty,
   status: config.demo ? "仅本地" : "连接中",
   count: 0,
+  total: 0,
   ready: false,
 }));
 export const queue = new Queue(
   config.demo ? "demo" : config.repo.toLowerCase(),
   config.demo ? undefined : new GitHub(config.repo, config.token),
-  (status, count) => {
-    useStore.setState({ status, count });
+  (status, count, total = 0) => {
+    useStore.setState({ status, count, total });
     if (status === "已同步") void reload();
   },
 );
@@ -47,7 +48,10 @@ export function warn(e: unknown) {
   alert(errorText(e));
 }
 async function reload() {
-  const lib = await queue.data<Library>(indexPath);
+  const cache = await queue.db.files.get(indexPath);
+  const lib: Library | undefined = cache?.blob
+    ? JSON.parse(await cache.blob.text())
+    : undefined;
   useStore.setState({ lib: lib || empty, ready: true });
 }
 export async function start() {

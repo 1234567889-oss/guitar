@@ -3,6 +3,7 @@ export interface Remote {
   sha: string;
 }
 export interface Backend {
+  checkPrivate?(): Promise<void>;
   read(path: string): Promise<Remote | undefined>;
   write(
     path: string,
@@ -58,6 +59,8 @@ export class GitHub implements Backend {
     body?: object,
     raw = false,
   ) {
+    if (path.split("/").some((x) => x === "." || x === ".."))
+      throw Error("无效路径");
     const response = await fetch(
       "https://api.github.com/repos/" +
         this.repo +
@@ -120,9 +123,12 @@ export class GitHub implements Backend {
     });
     return (await response?.json()).content?.sha as string | undefined;
   }
-  async test() {
+  async checkPrivate() {
     const info = await (await this.request(""))!.json();
     if (!info.private) throw Error("请使用私有数据仓库");
+  }
+  async test() {
+    await this.checkPrivate();
     const path = "connection-" + crypto.randomUUID() + ".txt";
     const sha = await this.write(path, new Blob(["ok"]));
     await this.write(path, null, sha);

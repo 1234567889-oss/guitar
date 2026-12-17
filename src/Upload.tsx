@@ -27,37 +27,46 @@ export default function Upload({
   close: () => void;
 }) {
   const lib = useStore((s) => s.lib);
-  const [title, T] = useState(song?.title || ""),
-    [artist, A] = useState(song?.artist || ""),
-    [folderId, F] = useState(song ? song.folderId || "" : folder);
-  const [tags, G] = useState(song?.tagIds || []),
-    [items, I] = useState<Item[]>([]),
-    [mode, M] = useState("append"),
-    [progress, P] = useState(-1),
-    [error, E] = useState("");
-  const [drag, Sdrag] = useState(0),
-    [start, S] = useState(0);
+  const [title, setTitle] = useState(song?.title || ""),
+    [artist, setArtist] = useState(song?.artist || ""),
+    [folderId, setFolderId] = useState(song ? song.folderId || "" : folder);
+  const [tags, setTags] = useState(song?.tagIds || []),
+    [items, setItems] = useState<Item[]>([]),
+    [mode, setMode] = useState("append"),
+    [progress, setProgress] = useState(-1),
+    [error, setError] = useState("");
+  const [drag, setDrag] = useState(0),
+    [start, setStart] = useState(0);
   function pick(files: FileList | null) {
     const next = [
       ...items,
       ...Array.from(files || [], (file) => ({ file, angle: 0, id: nanoid() })),
     ];
+    if (
+      next.some(
+        (i) =>
+          !isPDF(i.file) &&
+          !["image/jpeg", "image/png", "image/webp"].includes(i.file.type),
+      )
+    )
+      return setError("请选择 JPG、PNG、WEBP 或 PDF");
     if (next.some((i) => isPDF(i.file)) && next.length !== 1)
-      return E("每次请选择一个 PDF 或多张图片");
+      return setError("每次请选择一个 PDF 或多张图片");
     if (next.some((i) => isPDF(i.file) && i.file.size > 50 * 1024 * 1024))
-      return E("PDF 不能超过 50 MB");
-    if (!title && next.length) T(next[0].file.name.replace(/\.[^.]+$/, ""));
-    I(next);
-    E("");
+      return setError("PDF 不能超过 50 MB");
+    if (!title && next.length)
+      setTitle(next[0].file.name.replace(/\.[^.]+$/, ""));
+    setItems(next);
+    setError("");
   }
   function move(from: number, to: number) {
     const a = items.slice();
     a.splice(to, 0, ...a.splice(from, 1));
-    I(a);
+    setItems(a);
   }
   async function submit() {
-    P(0);
-    E("");
+    setProgress(0);
+    setError("");
     try {
       const id = song?.id || nanoid(),
         changes: Change[] = [],
@@ -79,7 +88,7 @@ export default function Upload({
               pdfPage: n,
               aspect: v.height / v.width,
             });
-            P((n / doc.numPages) * 90);
+            setProgress((n / doc.numPages) * 90);
           }
           changes.push([file, blob]);
           if (cover)
@@ -98,7 +107,7 @@ export default function Upload({
             ]);
           changes.push([path, blob]);
           pages.push({ file: path, index: pages.length, aspect });
-          P((pages.length / items.length) * 90);
+          setProgress((pages.length / items.length) * 90);
         }
       const old: SongMeta["pages"] = replaceAll
         ? []
@@ -154,9 +163,9 @@ export default function Upload({
       await saveSong(meta, changes);
       close();
     } catch (e) {
-      E("保存失败，可重试。" + errorText(e));
+      setError("保存失败，可重试。" + errorText(e));
     } finally {
-      P(-1);
+      setProgress(-1);
     }
   }
   return (
@@ -200,13 +209,13 @@ export default function Upload({
         <small>可多选图片，或选择一个 50 MB 以内的 PDF</small>
         {song && items.length > 0 && (
           <>
-            <select value={mode} onChange={(e) => M(e.target.value)}>
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
               <option value="append">追加到末尾</option>
               <option value="replace">从指定页依次覆盖</option>
               <option value="all">替换整首</option>
             </select>
             {mode === "replace" && (
-              <select onChange={(e) => S(+e.target.value)}>
+              <select onChange={(e) => setStart(+e.target.value)}>
                 {song.pages.map((p) => (
                   <option key={p.index} value={p.index}>
                     第 {p.index + 1} 页
@@ -218,10 +227,10 @@ export default function Upload({
         )}
         {items.map(({ file, angle, id }, i) => (
           <div
-            className="row"
+            className="row upload-item"
             key={id}
             draggable
-            onDragStart={() => Sdrag(i)}
+            onDragStart={() => setDrag(i)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => move(drag, i)}
           >
@@ -248,7 +257,7 @@ export default function Upload({
                 <button
                   aria-label="旋转"
                   onClick={() =>
-                    I(
+                    setItems(
                       items.map((x) =>
                         x.id === id ? { ...x, angle: angle + 90 } : x,
                       ),
@@ -261,7 +270,7 @@ export default function Upload({
             )}
             <button
               aria-label="移除"
-              onClick={() => I(items.filter((x) => x.id !== id))}
+              onClick={() => setItems(items.filter((x) => x.id !== id))}
             >
               <X />
             </button>
@@ -272,7 +281,7 @@ export default function Upload({
           <input
             placeholder="输入曲名"
             value={title}
-            onChange={(e) => T(e.target.value)}
+            onChange={(e) => setTitle(e.target.value)}
           />
         </label>
         <label>
@@ -280,12 +289,15 @@ export default function Upload({
           <input
             placeholder="选填"
             value={artist}
-            onChange={(e) => A(e.target.value)}
+            onChange={(e) => setArtist(e.target.value)}
           />
         </label>
         <label>
           文件夹
-          <select value={folderId} onChange={(e) => F(e.target.value)}>
+          <select
+            value={folderId}
+            onChange={(e) => setFolderId(e.target.value)}
+          >
             <option value="">未分类</option>
             {lib.folders.map((f) => (
               <option key={f.id} value={f.id}>
@@ -300,7 +312,7 @@ export default function Upload({
               key={t.id}
               aria-pressed={tags.includes(t.id)}
               onClick={() =>
-                G(
+                setTags(
                   tags.includes(t.id)
                     ? tags.filter((x) => x !== t.id)
                     : [...tags, t.id],

@@ -6,8 +6,8 @@ import Library from "./Library";
 import { config, start, warn } from "./store";
 import "./style.css";
 function App() {
-  const [locked, L] = useState(!!config.pin),
-    [pin, P] = useState("");
+  const [locked, setLocked] = useState(!!config.pin),
+    [pin, setPin] = useState("");
   useEffect(() => {
     if (!locked) start().catch(warn);
   }, [locked]);
@@ -20,9 +20,12 @@ function App() {
             aria-label="本地 PIN"
             type="password"
             inputMode="numeric"
-            onChange={(e) => P(e.target.value)}
+            onChange={(e) => setPin(e.target.value)}
           />
-          <button disabled={pin !== config.pin} onClick={() => L(false)}>
+          <button
+            disabled={pin !== config.pin}
+            onClick={() => setLocked(false)}
+          >
             解锁
           </button>
         </section>
@@ -30,7 +33,8 @@ function App() {
     );
   return (
     <HashRouter>
-      <Routes><Route path="/song/:id" element={<Reader/>}/>
+      <Routes>
+        <Route path="/song/:id" element={<Reader />} />
         <Route path="*" element={<Library />} />
       </Routes>
     </HashRouter>

@@ -19,7 +19,10 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
@@ -43,16 +46,16 @@ export function Thumb({
   src?: Blob | string;
   angle?: number;
 }) {
-  const [url, set] = useState("");
+  const [url, setUrl] = useState("");
   useEffect(() => {
     let done = false,
       u = "";
     if (src)
       Promise.resolve(typeof src === "string" ? queue.read(src) : src)
         .then((b) => {
-          if (b && !done) set((u = URL.createObjectURL(b)));
+          if (b && !done) setUrl((u = URL.createObjectURL(b)));
         })
-        .catch(() => set(""));
+        .catch(() => setUrl(""));
     return () => {
       done = true;
       URL.revokeObjectURL(u);
