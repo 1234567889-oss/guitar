@@ -24,7 +24,7 @@ export class Queue {
   async count() {
     return this.db.files.where("dirty").equals(1).count();
   }
-  async save(changes: Change[]) {
+  async save(changes: Change[], immediate = false) {
     await this.db.transaction("rw", this.db.files, async () => {
       for (const [path, blob] of changes) {
         const old = await this.db.files.get(path);
@@ -40,7 +40,8 @@ export class Queue {
     });
     if (this.backend) {
       this.notify("等待同步", await this.count());
-      this.schedule();
+      if (immediate) void this.sync();
+      else this.schedule();
     }
   }
   schedule(ms = 2000) {
@@ -90,7 +91,7 @@ export class Queue {
         sha = await this.backend.write(path, blob, sha);
         break;
       } catch (e) {
-        if (!(e instanceof Conflict) || attempt >= 2) throw e;
+        if (!(e instanceof Conflict) || attempt >= 4) throw e;
         const other = await this.backend.read(path);
         sha = other?.sha;
         if (!other || !blob) continue;

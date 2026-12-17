@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Settings2,
   Search,
@@ -19,13 +19,28 @@ import {
 import { Link } from "react-router-dom";
 import { nanoid } from "nanoid";
 import { Sheet, Thumb } from "./common";
-import { batch, config, getSong, saveLibrary, useStore, warn } from "./store";
+import {
+  batch,
+  config,
+  getSong,
+  queue,
+  saveLibrary,
+  stopCacheAll,
+  syncIfStale,
+  useStore,
+  warmSong,
+  warn,
+} from "./store";
 import type { SongMeta, SongSummary } from "./model";
 import { Settings } from "./Settings";
 import Upload from "./Upload";
 import css from "./library.module.css";
 export default function Library() {
-  const { lib, status, count, ready, total } = useStore();
+  const { lib, recent, status, count, ready, total, cachedCount, prefetch } =
+    useStore();
+  useEffect(() => {
+    syncIfStale(10000);
+  }, []);
   const [folder, setFolder] = useState("*"),
     [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
@@ -36,6 +51,11 @@ export default function Library() {
   const close = () => {
     setModal("");
     setSong(undefined);
+  };
+  const openedAt = (s: SongSummary) => {
+    const local = recent[s.id] || "";
+    const base = s.lastOpenedAt || s.createdAt;
+    return local > base ? local : base;
   };
   const songs = lib.songs
     .filter(
@@ -52,9 +72,7 @@ export default function Library() {
         ? a.title.localeCompare(b.title, "zh")
         : sort === "date"
           ? b.createdAt.localeCompare(a.createdAt)
-          : (b.lastOpenedAt || b.createdAt).localeCompare(
-              a.lastOpenedAt || a.createdAt,
-            ),
+          : openedAt(b).localeCompare(openedAt(a)),
     );
   function change(
     kind: "tags" | "folders",
@@ -254,7 +272,13 @@ export default function Library() {
             弦页<small>TabReader</small>
           </div>
           <div className="row">
-            <button onClick={() => setModal("settings")}>
+            <button
+              title={config.demo ? "连接 GitHub 谱库" : "点击立即同步"}
+              onClick={() => {
+                if (!config.demo && status.length <= 9) void queue.sync();
+                else setModal("settings");
+              }}
+            >
               {config.demo ? <HardDrive /> : <Cloud />}
               {total
                 ? "同步 " + (total - count) + "/" + total
@@ -277,6 +301,23 @@ export default function Library() {
           max={total}
           value={total - count}
         />
+      )}
+      {prefetch.running && (
+        <div className={css.cachebar}>
+          <div className="row">
+            <small className="grow">
+              离线缓存 {prefetch.done} / {prefetch.total}
+              {prefetch.current ? " · " + prefetch.current : ""}
+            </small>
+            <button onClick={stopCacheAll}>停止</button>
+          </div>
+          <progress
+            className={css.progress}
+            aria-label="离线缓存进度"
+            max={Math.max(1, prefetch.total)}
+            value={prefetch.done}
+          />
+        </div>
       )}
       <div className={css.layout}>
         <aside>{side}</aside>
@@ -317,7 +358,12 @@ export default function Library() {
             </select>
           </div>
           <header>
-            <small>{songs.length} 首曲谱</small>
+            <small>
+              {songs.length} 首曲谱
+              {!config.demo && lib.songs.length > 0
+                ? " · 本机已缓存 " + cachedCount + " 首"
+                : ""}
+            </small>
             {tag && (
               <button onClick={() => setTag("")}>
                 <Tags />
@@ -431,6 +477,9 @@ export default function Library() {
             <article key={s.id}>
               <Link
                 to={"/song/" + s.id}
+                onPointerDown={() => {
+                  if (!multi) void warmSong(s.id);
+                }}
                 onClick={(e) => {
                   if (multi) {
                     e.preventDefault();

@@ -126,5 +126,44 @@ test("模拟 GitHub，离线修改后自动上传，第二个浏览器可读", a
   await expect(other.getByLabel("速度", { exact: true })).toHaveValue("46");
   await expect(other.locator(".ink")).toHaveCount(1);
   await expect(other.locator("img")).toHaveCount(1);
+
+  // Verify live cross-device sync + one-tap offline bulk cache + offline instant open.
+  await other.getByLabel("返回谱库").click();
+  const commitsBefore = version;
+  await click("导入曲谱");
+  await page
+    .locator("input[multiple]")
+    .setInputFiles({ name: "新传曲谱.png", mimeType: "image/png", buffer });
+  await click("加入谱库");
+  await expect
+    .poll(
+      () => {
+        const lib = store.get("library.json");
+        return lib ? Buffer.from(lib.content, "base64").toString("utf8") : "";
+      },
+      { timeout: 10000 },
+    )
+    .toContain("新传曲谱");
+  // Already-open second device taps top-right sync status to pull immediately.
+  await other.getByRole("button", { name: "已同步", exact: true }).click();
+  await expect(other.getByText("新传曲谱", { exact: true })).toBeVisible();
+  // One-tap cache all songs onto the second device, then open offline.
+  await other.getByRole("button", { name: "设置", exact: true }).click();
+  await other
+    .getByRole("button", { name: /缓存全部曲谱/ })
+    .click();
+  await expect(other.getByText(/全部 2 首已缓存到本机/)).toBeVisible({
+    timeout: 10000,
+  });
+  await other.getByRole("button", { name: "关闭", exact: true }).click();
+  offline = true;
+  await other.context().setOffline(true);
+  const commitsAfterUpload = version;
+  await other.getByText("新传曲谱", { exact: true }).click();
+  await expect(other.locator(".reader")).toBeVisible();
+  await expect(other.locator("img")).toHaveCount(1);
+  // Opening a song locally should not create extra GitHub commits.
+  expect(commitsAfterUpload).toBeGreaterThan(commitsBefore);
+  expect(version).toBe(commitsAfterUpload);
   await other.close();
 });

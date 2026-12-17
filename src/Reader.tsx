@@ -23,10 +23,12 @@ import {
   queue,
   config,
   key,
-  now,
   useStore,
   saveSong,
   getSong,
+  getCachedMeta,
+  markOpened,
+  refreshCachedCount,
   warn,
   errorText,
 } from "./store";
@@ -48,19 +50,30 @@ export default function Reader() {
   const { id } = useParams(),
     ready = useStore((s) => s.ready),
     lib = useStore((s) => s.lib);
-  const [meta, setMeta] = useState<SongMeta>(),
-    [error, setError] = useState("");
-  const exists = lib.songs.some((s) => s.id === id);
+  const [meta, setMeta] = useState<SongMeta | undefined>(() =>
+      id ? getCachedMeta(id) : undefined,
+    ),
+    [error, setError] = useState(""),
+    [retry, setRetry] = useState(0);
+  const summary = lib.songs.find((s) => s.id === id);
+  const exists = !!summary;
+  useEffect(() => {
+    if (!id) return;
+    const cached = getCachedMeta(id);
+    if (cached) setMeta(cached);
+    setError("");
+  }, [id]);
   useEffect(() => {
     if (!ready || !id || !exists) return;
     let alive = true;
-    getSong(id)
+    markOpened(id);
+    getSong(id, (fresh) => {
+      if (alive) setMeta(fresh);
+    })
       .then(async (m) => {
         if (!alive) return;
-        const song = { ...m, lastOpenedAt: now() };
-        setMeta(song);
-        await saveSong(song);
-        if (queue.backend)
+        setMeta(m);
+        if (queue.backend) {
           for (const file of new Set(
             m.pages.map(
               (p) =>
@@ -73,27 +86,70 @@ export default function Reader() {
             if (!alive) break;
             await fileBlob(file).catch(() => {});
           }
+          if (alive) void refreshCachedCount();
+        }
       })
-      .catch((e) => setError(errorText(e)));
+      .catch((e) => {
+        if (alive) setError(errorText(e));
+      });
     return () => {
       alive = false;
       for (const doc of docs.values())
         doc.then((d) => d.destroy()).catch(() => {});
       docs.clear();
     };
-  }, [id, ready, exists]);
-  if (!meta || meta.id !== id)
+  }, [id, ready, exists, retry]);
+  if (!meta || meta.id !== id) {
+    const missing = !error && ready && !exists;
     return (
-      <section>
-        <Link to="/">← 返回谱库</Link>
-        {error || (ready && !exists ? "暂无此谱，请等待同步" : "正在打开曲谱…")}
-      </section>
+      <div className="reader">
+        <div className="viewport reader-wait">
+          {error || missing ? (
+            <div className="wait-card">
+              <p>{error || "暂无此谱，请等待同步"}</p>
+              <div className="row">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    setError("");
+                    setRetry((r) => r + 1);
+                  }}
+                >
+                  重试
+                </button>
+                <Link className="pick" to="/">
+                  返回谱库
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="skeleton-sheet" aria-busy="true">
+              <div className="page-shimmer" />
+              <small>正在载入曲谱…</small>
+            </div>
+          )}
+        </div>
+        <header className="bar head">
+          <Link aria-label="返回谱库" to="/">
+            <ArrowLeft />
+          </Link>
+          <b className="grow">{summary?.title || "曲谱"}</b>
+          {summary && <span>1 / {summary.pageCount}</span>}
+        </header>
+      </div>
     );
+  }
   return <View key={meta.id} initial={meta} />;
 }
 function View({ initial }: { initial: SongMeta }) {
   const [m, setMeta] = useState(initial),
     latest = useRef(m);
+  useEffect(() => {
+    if (initial.updatedAt > latest.current.updatedAt) {
+      latest.current = initial;
+      setMeta(initial);
+    }
+  }, [initial]);
   function edit(delta: Partial<SongMeta>) {
     const next = { ...latest.current, ...delta };
     latest.current = next;

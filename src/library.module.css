@@ -2,6 +2,21 @@
   display: block;
   height: 5px;
 }
+.cachebar {
+  background: var(--tint);
+  border-bottom: 1px solid var(--line);
+}
+.cachebar > .row {
+  margin: auto;
+  max-width: 1170px;
+  padding: 4px 32px;
+}
+.cachebar small {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .top {
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -124,7 +139,8 @@
     display: block;
   }
   .layout,
-  .top header {
+  .top header,
+  .cachebar > .row {
     padding: 10px 15px;
   }
   .layout {

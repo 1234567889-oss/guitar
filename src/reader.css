@@ -26,6 +26,85 @@
   height: 100%;
   display: block;
   pointer-events: none;
+  transition: opacity 0.16s ease-out;
+}
+.leaf img.pending,
+.leaf canvas.pending {
+  opacity: 0;
+}
+.leaf img.ready,
+.leaf canvas.ready {
+  opacity: 1;
+}
+.page-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    #f1f4f3 30%,
+    #e4ecea 45%,
+    #f1f4f3 60%
+  );
+  background-size: 220% 100%;
+  animation: sheet-shimmer 1.3s ease-in-out infinite;
+  pointer-events: none;
+}
+.page-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f4f7f6;
+}
+.reader-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 68px 16px 24px;
+}
+.skeleton-sheet {
+  position: relative;
+  width: min(100%, calc(76vh / 1.414), 640px);
+  aspect-ratio: 1 / 1.414;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f1f4f3;
+  box-shadow: 0 12px 36px #00000040;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 20px;
+}
+.skeleton-sheet small {
+  position: relative;
+  color: #587075;
+  background: #ffffffcc;
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+.wait-card {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 20px 22px;
+  max-width: min(90vw, 360px);
+  text-align: center;
+  box-shadow: 0 12px 36px #00000040;
+}
+.wait-card .row {
+  justify-content: center;
+}
+.wait-card a {
+  text-decoration: none;
+}
+@keyframes sheet-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
 }
 .line {
   position: absolute;

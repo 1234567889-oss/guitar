@@ -1,11 +1,23 @@
-import { useState } from "react";
-import { config, key, queue, useStore, errorText } from "./store";
+import { useEffect, useState } from "react";
+import {
+  config,
+  key,
+  queue,
+  useStore,
+  errorText,
+  refreshCachedCount,
+  startCacheAll,
+  stopCacheAll,
+} from "./store";
 import { GitHub } from "./storage/github";
 import { Sheet } from "./common";
 export function Settings({ close }: { close: () => void }) {
   const [s, setSettings] = useState(config),
     [msg, setMessage] = useState(""),
-    { status, count, total } = useStore();
+    { lib, status, count, total, cachedCount, prefetch } = useStore();
+  useEffect(() => {
+    void refreshCachedCount();
+  }, []);
   async function test() {
     setMessage("正在测试…");
     try {
@@ -42,6 +54,48 @@ export function Settings({ close }: { close: () => void }) {
             立即同步
           </button>
         </div>
+        {!config.demo && (
+          <>
+            <div className="row">
+              <small className="grow">
+                本机离线缓存 · 已缓存 {cachedCount} / {lib.songs.length} 首
+              </small>
+              {prefetch.running ? (
+                <button onClick={stopCacheAll}>停止缓存</button>
+              ) : (
+                <button
+                  disabled={!lib.songs.length}
+                  onClick={() => void startCacheAll()}
+                >
+                  {cachedCount < lib.songs.length
+                    ? "缓存全部曲谱（剩 " +
+                      (lib.songs.length - cachedCount) +
+                      " 首）"
+                    : "重新检查缓存"}
+                </button>
+              )}
+            </div>
+            {prefetch.running && (
+              <>
+                <progress
+                  aria-label="离线缓存进度"
+                  max={Math.max(1, prefetch.total)}
+                  value={prefetch.done}
+                />
+                <small>
+                  {prefetch.done} / {prefetch.total}{" "}
+                  {prefetch.message || "正在准备…"}
+                </small>
+              </>
+            )}
+            {!prefetch.running && (
+              <small>
+                {prefetch.message ||
+                  "缓存到本机后每首曲谱点开即秒开，断网可用；支持断点续传。"}
+              </small>
+            )}
+          </>
+        )}
         <label>
           <input
             type="checkbox"
@@ -78,6 +132,16 @@ export function Settings({ close }: { close: () => void }) {
               只授予此数据仓库的内容读写权限。令牌保存在本机。测试会创建再删除一个临时文件。
             </small>
             <button onClick={test}>测试读写权限</button>
+            <label>
+              <input
+                type="checkbox"
+                checked={s.autoCache}
+                onChange={(e) =>
+                  setSettings({ ...s, autoCache: e.target.checked })
+                }
+              />
+              同步后自动缓存全部新谱到本机（适合平板 / Wi-Fi）
+            </label>
           </>
         )}
         <div className="row">
