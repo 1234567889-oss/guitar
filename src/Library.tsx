@@ -16,6 +16,8 @@ import {
   Check,
   Tag,
   Star,
+  LayoutGrid,
+  List,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { nanoid } from "nanoid";
@@ -39,6 +41,7 @@ import Upload from "./Upload";
 import css from "./library.module.css";
 
 const FAV = "@fav";
+const VIEW_KEY = "tabreader-view";
 let lastFolder: string | null = null;
 
 export default function Library() {
@@ -48,6 +51,9 @@ export default function Library() {
     syncIfStale(10000);
   }, []);
   const [folder, setFolderState] = useState(() => lastFolder ?? "*"),
+    [view, setViewState] = useState<"grid" | "list">(() =>
+      localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid",
+    ),
     [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("recent"),
@@ -57,6 +63,14 @@ export default function Library() {
   const setFolder = (id: string) => {
     lastFolder = id;
     setFolderState(id);
+  };
+  const setView = (next: "grid" | "list") => {
+    setViewState(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Ignore storage failures.
+    }
   };
   const favCount = lib.songs.filter((s) => s.favorite).length;
   useEffect(() => {
@@ -462,15 +476,25 @@ export default function Library() {
                 {lib.tags.find((t) => t.id === tag)?.name} ×
               </button>
             )}
-            <button
-              onClick={() => {
-                setSelected([]);
-                setModal(multi ? "" : "multi");
-              }}
-            >
-              <CheckCheck />
-              {multi ? "取消" : "多选"}
-            </button>
+            <div className={"row " + css.metaActions}>
+              <button
+                className={css.viewBtn}
+                aria-label={view === "grid" ? "切换列表视图" : "切换卡片视图"}
+                title={view === "grid" ? "切换列表视图" : "切换卡片视图"}
+                onClick={() => setView(view === "grid" ? "list" : "grid")}
+              >
+                {view === "grid" ? <List /> : <LayoutGrid />}
+              </button>
+              <button
+                onClick={() => {
+                  setSelected([]);
+                  setModal(multi ? "" : "multi");
+                }}
+              >
+                <CheckCheck />
+                {multi ? "取消" : "多选"}
+              </button>
+            </div>
           </header>
           {!songs.length && (
             <div className={css.empty}>
@@ -569,62 +593,87 @@ export default function Library() {
               )}
             </div>
           )}
-          <div className={css.grid}>
-            {songs.map((s) => (
-              <article key={s.id}>
-                <Link
-                  to={"/song/" + s.id}
-                  onPointerDown={() => {
-                    if (!multi) void warmSong(s.id);
-                  }}
-                  onClick={(e) => {
-                    if (multi) {
-                      e.preventDefault();
-                      toggle(s.id);
-                    }
-                  }}
+          <div className={view === "grid" ? css.cards : css.grid}>
+            {songs.map((s) =>
+              view === "grid" ? (
+                <article
+                  key={s.id}
+                  className={
+                    css.card +
+                    (multi && selected.includes(s.id) ? " " + css.cardPicked : "")
+                  }
                 >
-                  {multi && (
-                    <span
-                      role="checkbox"
-                      aria-checked={selected.includes(s.id)}
-                      aria-label="选中"
-                    >
-                      {selected.includes(s.id) ? <Check /> : <Music2 />}
-                    </span>
-                  )}
-                  <div className={css.thumbWrap}>
-                    <Thumb src={s.thumbPath} />
-                  </div>
-                  <div className="grow">
-                    <b className={css.cardTitle}>{s.title}</b>
-                    <small className={css.cardSub}>
-                      {s.artist || "未填写歌手"} · {s.pageCount} 页
-                    </small>
-                    {s.tagIds.length > 0 && (
-                      <div className={"wrap " + css.tagRow}>
-                        {lib.tags
-                          .filter((t) => s.tagIds.includes(t.id))
-                          .map((t) => (
-                            <span
-                              key={t.id}
-                              className={css.tagPill}
-                              style={
-                                { "--tag": t.color } as Record<string, string>
-                              }
-                            >
-                              <span className={css.tagDot} aria-hidden="true" />
-                              {t.name}
-                            </span>
-                          ))}
-                      </div>
+                  <Link
+                    className={css.cardLink}
+                    to={"/song/" + s.id}
+                    onPointerDown={() => {
+                      if (!multi) void warmSong(s.id);
+                    }}
+                    onClick={(e) => {
+                      if (multi) {
+                        e.preventDefault();
+                        toggle(s.id);
+                      }
+                    }}
+                  >
+                    <div className={css.cardCover}>
+                      <Thumb src={s.thumbPath} />
+                      {multi && (
+                        <span
+                          className={
+                            css.cardCheck +
+                            (selected.includes(s.id)
+                              ? " " + css.cardCheckOn
+                              : "")
+                          }
+                          role="checkbox"
+                          aria-checked={selected.includes(s.id)}
+                          aria-label="选中"
+                        >
+                          {selected.includes(s.id) ? <Check /> : null}
+                        </span>
+                      )}
+                      <span className={css.cardPages}>{s.pageCount} 页</span>
+                    </div>
+                    <div className={css.cardFoot}>
+                      <b className={css.cardName}>{s.title}</b>
+                      <small className={css.cardMeta}>
+                        {s.artist || "未填写歌手"}
+                      </small>
+                    </div>
+                  </Link>
+                  <div className={css.cardBottom}>
+                    <div className={css.cardTags}>
+                      {lib.tags
+                        .filter((t) => s.tagIds.includes(t.id))
+                        .map((t) => (
+                          <span
+                            key={t.id}
+                            className={css.miniTag}
+                            style={
+                              { "--tag": t.color } as Record<string, string>
+                            }
+                          >
+                            {t.name}
+                          </span>
+                        ))}
+                    </div>
+                    {!multi && (
+                      <button
+                        className={css.cardMenu}
+                        aria-label="曲谱菜单"
+                        onClick={() => {
+                          setSelected([s.id]);
+                          setModal("batch");
+                        }}
+                      >
+                        <Ellipsis />
+                      </button>
                     )}
                   </div>
-                </Link>
-                {!multi && (
-                  <>
+                  {!multi && (
                     <button
-                      className={s.favorite ? css.starBtnOn : css.starBtn}
+                      className={s.favorite ? css.cardStarOn : css.cardStar}
                       aria-label={s.favorite ? "取消收藏" : "收藏"}
                       aria-pressed={!!s.favorite}
                       onClick={() =>
@@ -633,20 +682,89 @@ export default function Library() {
                     >
                       <Star />
                     </button>
-                    <button
-                      className={css.menuBtn}
-                      aria-label="曲谱菜单"
-                      onClick={() => {
-                        setSelected([s.id]);
-                        setModal("batch");
-                      }}
-                    >
-                      <Ellipsis />
-                    </button>
-                  </>
-                )}
-              </article>
-            ))}
+                  )}
+                </article>
+              ) : (
+                <article key={s.id} className={css.rowCard}>
+                  <Link
+                    to={"/song/" + s.id}
+                    onPointerDown={() => {
+                      if (!multi) void warmSong(s.id);
+                    }}
+                    onClick={(e) => {
+                      if (multi) {
+                        e.preventDefault();
+                        toggle(s.id);
+                      }
+                    }}
+                  >
+                    {multi && (
+                      <span
+                        role="checkbox"
+                        aria-checked={selected.includes(s.id)}
+                        aria-label="选中"
+                      >
+                        {selected.includes(s.id) ? <Check /> : <Music2 />}
+                      </span>
+                    )}
+                    <div className={css.thumbWrap}>
+                      <Thumb src={s.thumbPath} />
+                    </div>
+                    <div className="grow">
+                      <b className={css.cardTitle}>{s.title}</b>
+                      <small className={css.cardSub}>
+                        {s.artist || "未填写歌手"} · {s.pageCount} 页
+                      </small>
+                      {s.tagIds.length > 0 && (
+                        <div className={"wrap " + css.tagRow}>
+                          {lib.tags
+                            .filter((t) => s.tagIds.includes(t.id))
+                            .map((t) => (
+                              <span
+                                key={t.id}
+                                className={css.tagPill}
+                                style={
+                                  { "--tag": t.color } as Record<string, string>
+                                }
+                              >
+                                <span
+                                  className={css.tagDot}
+                                  aria-hidden="true"
+                                />
+                                {t.name}
+                              </span>
+                            ))}
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                  {!multi && (
+                    <>
+                      <button
+                        className={s.favorite ? css.starBtnOn : css.starBtn}
+                        aria-label={s.favorite ? "取消收藏" : "收藏"}
+                        aria-pressed={!!s.favorite}
+                        onClick={() =>
+                          setFavorite([s.id], !s.favorite).catch(warn)
+                        }
+                      >
+                        <Star />
+                      </button>
+                      <button
+                        className={css.menuBtn}
+                        aria-label="曲谱菜单"
+                        onClick={() => {
+                          setSelected([s.id]);
+                          setModal("batch");
+                        }}
+                      >
+                        <Ellipsis />
+                      </button>
+                    </>
+                  )}
+                </article>
+              ),
+            )}
           </div>
           {multi && (
             <button
