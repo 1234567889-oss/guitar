@@ -12,7 +12,47 @@
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+.paged-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   gap: 8px;
+  will-change: transform;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.paged-stage.dragging {
+  transition: none;
+}
+
+.edge-turn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  border-radius: 14px;
+  background: rgba(24, 21, 18, 0.56);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 246, 232, 0.14);
+  color: #f6efe6;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.edge-turn:hover {
+  background: rgba(24, 21, 18, 0.8);
+}
+
+.edge-turn.prev {
+  left: 10px;
+}
+
+.edge-turn.next {
+  right: 10px;
 }
 
 .leaf {
@@ -250,7 +290,8 @@
 }
 
 .jumpbar {
-  gap: 6px;
+  gap: 5px;
+  flex-wrap: nowrap;
 }
 
 .jumpbar button {
@@ -258,10 +299,30 @@
   border: 1px solid rgba(255, 246, 232, 0.09);
   border-radius: 999px;
   min-height: 36px;
-  padding: 0 12px;
-  font-size: 12.5px;
+  padding: 0 10px;
+  font-size: 12px;
   color: #ebe2d7;
   white-space: nowrap;
+  gap: 4px;
+}
+
+.jumpbar button.rec-pill {
+  background: rgba(224, 134, 82, 0.18);
+  border-color: rgba(224, 134, 82, 0.32);
+  color: #f4c694;
+}
+
+.jumpbar button.rec-pill svg {
+  width: 14px;
+  height: 14px;
+}
+
+.page-nav {
+  padding: 0 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  gap: 2px;
 }
 
 .foot .play {
@@ -312,12 +373,41 @@
 }
 
 .speed-num {
-  min-width: 28px;
+  min-width: 34px;
+  min-height: 36px;
+  padding: 0 6px;
   flex-shrink: 0;
   text-align: center;
-  font-size: 13.5px;
+  font-size: 14px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #f4c694;
+  background: rgba(255, 246, 232, 0.08);
+  border-radius: 10px;
+}
+
+.speed-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.speed-presets button {
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 6px;
+  min-height: 66px;
+  border-radius: 14px;
+}
+
+.speed-presets button b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-presets button.primary small {
+  color: var(--btn);
+  opacity: 0.9;
 }
 
 .mode-btn {

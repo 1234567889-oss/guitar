@@ -36,6 +36,7 @@ import {
   warn,
 } from "./store";
 import type { SongMeta, SongSummary } from "./model";
+import { matchesQuery } from "./core/pinyin";
 import { Settings } from "./Settings";
 import Upload from "./Upload";
 import css from "./library.module.css";
@@ -97,10 +98,7 @@ export default function Library() {
         (folder === "*" ||
           (folder === FAV ? !!s.favorite : folder === (s.folderId || ""))) &&
         (!tag || s.tagIds.includes(tag)) &&
-        [s.title, s.artist]
-          .join(" ")
-          .toLowerCase()
-          .includes(q.toLowerCase().trim()),
+        matchesQuery([s.title, s.artist].filter(Boolean).join(" "), q),
     )
     .sort((a, b) =>
       sort === "name"
@@ -447,7 +445,7 @@ export default function Library() {
               <Search />
               <input
                 type="search"
-                placeholder="搜索曲名、歌手"
+                placeholder="搜索曲名、歌手或首字母"
                 value={q}
                 onChange={(e) => setQuery(e.target.value)}
               />

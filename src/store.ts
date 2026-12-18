@@ -17,6 +17,7 @@ export const config = {
   token: "",
   theme: "system",
   line: 0.3,
+  viewMode: "scroll" as "scroll" | "page",
   trigger: "auto" as "manual" | "auto",
   resume: true,
   pin: "",

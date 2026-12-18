@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Camera, Files, ArrowUp, ArrowDown, RotateCw, X } from "lucide-react";
+import {
+  Camera,
+  Files,
+  ImagePlus,
+  ArrowUp,
+  ArrowDown,
+  RotateCw,
+  X,
+} from "lucide-react";
 import { nanoid } from "nanoid";
 import { Sheet, Thumb } from "./common";
 import { photo, openPdf, pdfThumb } from "./media";
@@ -17,6 +25,9 @@ import type { Change } from "./storage/syncQueue";
 type Item = { file: File; angle: number; id: string };
 const isPDF = (f: File) =>
   f.type === "application/pdf" || /\.pdf$/i.test(f.name);
+const isImage = (f: File) =>
+  f.type.startsWith("image/") ||
+  /\.(jpe?g|png|webp|bmp|gif|avif|heic)$/i.test(f.name);
 export default function Upload({
   song,
   folder,
@@ -47,14 +58,8 @@ export default function Upload({
       ...items,
       ...Array.from(files || [], (file) => ({ file, angle: 0, id: nanoid() })),
     ];
-    if (
-      next.some(
-        (i) =>
-          !isPDF(i.file) &&
-          !["image/jpeg", "image/png", "image/webp"].includes(i.file.type),
-      )
-    )
-      return setError("请选择 JPG、PNG、WEBP 或 PDF");
+    if (next.some((i) => !isPDF(i.file) && !isImage(i.file)))
+      return setError("请选择 JPG、PNG、WEBP 图片或 PDF");
     if (next.some((i) => isPDF(i.file)) && next.length !== 1)
       return setError("每次请选择一个 PDF 或多张图片");
     if (next.some((i) => isPDF(i.file) && i.file.size > 50 * 1024 * 1024))
@@ -140,7 +145,7 @@ export default function Upload({
         createdAt: now(),
         scroll: { speed: 45, startDelaySec: 0 },
         readingLine: config.line,
-        viewMode: "scroll",
+        viewMode: config.viewMode,
         jumpRules: [],
         ...song,
         id,
@@ -182,15 +187,28 @@ export default function Upload({
       }}
     >
       <fieldset disabled={progress >= 0}>
-        <div className="row">
+        <div className="row pick-row">
           <label className="pick">
-            <Files />
-            图片或 PDF
+            <ImagePlus />
+            相册选图
             <input
-              hidden
+              className="file-overlay"
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/webp,application/pdf"
+              accept="image/*"
+              onChange={(e) => {
+                pick(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          <label className="pick">
+            <Files />
+            选 PDF
+            <input
+              className="file-overlay"
+              type="file"
+              accept="application/pdf,.pdf"
               onChange={(e) => {
                 pick(e.target.files);
                 e.target.value = "";
@@ -201,7 +219,7 @@ export default function Upload({
             <Camera />
             拍照
             <input
-              hidden
+              className="file-overlay"
               type="file"
               capture="environment"
               accept="image/*"
@@ -212,7 +230,7 @@ export default function Upload({
             />
           </label>
         </div>
-        <small>可多选图片，或选择一个 50 MB 以内的 PDF</small>
+        <small>相册支持多选图片；PDF 每次选 1 个（50 MB 以内）</small>
         {song && items.length > 0 && (
           <>
             <select value={mode} onChange={(e) => setMode(e.target.value)}>

@@ -43,6 +43,8 @@ test("移动端分类、批量移动、图片修订和备份", async ({ page: p 
   await expect(p.locator("article")).toHaveCount(0);
   await click("分类");
   await click("未分类");
+  await p.getByPlaceholder(/搜索曲名/).fill("gsqy");
+  await expect(p.locator("article")).toHaveCount(1);
   await p.getByPlaceholder(/搜索曲名/).fill("歌手曲一");
   await expect(p.locator("article")).toHaveCount(1);
   await click("曲谱菜单");

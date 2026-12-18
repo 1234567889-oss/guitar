@@ -191,6 +191,21 @@ export function Settings({ close }: { close: () => void }) {
           </select>
         </label>
         <label>
+          默认看谱方式
+          <select
+            value={s.viewMode}
+            onChange={(e) =>
+              setSettings({
+                ...s,
+                viewMode: e.target.value as typeof s.viewMode,
+              })
+            }
+          >
+            <option value="scroll">上下滚动</option>
+            <option value="page">左右翻页</option>
+          </select>
+        </label>
+        <label>
           默认阅读线 · {Math.round(s.line * 100)}%
           <input
             type="range"

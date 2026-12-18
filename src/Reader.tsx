@@ -17,6 +17,7 @@ import {
   Settings2,
   ChevronLeft,
   ChevronRight,
+  Sparkles,
 } from "lucide-react";
 import type { SongMeta } from "./model";
 import {
@@ -34,7 +35,15 @@ import {
 } from "./store";
 import { Sheet } from "./common";
 import { PageMedia, docs, fileBlob } from "./PageMedia";
-import { layout, distance, clamp } from "./core/layout";
+import {
+  layout,
+  distance,
+  clamp,
+  scrollEndPx,
+  recommendSpeed,
+  speedForDuration,
+  MAX_SPEED,
+} from "./core/layout";
 import {
   step,
   flip,
@@ -164,6 +173,10 @@ function View({ initial }: { initial: SongMeta }) {
     [spread, setSpread] = useState(false),
     [controls, setControls] = useState(true),
     [settings, setSettings] = useState(false),
+    [speedSheet, setSpeedSheet] = useState(false),
+    [durSec, setDurSec] = useState(180),
+    [swipeDx, setSwipeDx] = useState(0),
+    [swiping, setSwiping] = useState(false),
     [hidden, setHidden] = useState(false),
     [notice, setNotice] = useState("");
   const [playing, setPlaying] = useState(false),
@@ -182,6 +195,40 @@ function View({ initial }: { initial: SongMeta }) {
       ),
     [width, m.pages],
   );
+  const [state, setState] = useState(reset),
+    engine = useRef(state),
+    [trigger, setTrigger] = useState(config.trigger);
+  const [flash, setFlash] = useState(false),
+    animation = useRef(0);
+  const ink = useInk(m.id);
+  const rules = m.jumpRules;
+  const rec = useMemo(
+    () =>
+      recommendSpeed(
+        m.pages.map((p) => p.aspect),
+        {
+          lineRatio: m.readingLine,
+          viewportAspect: w ? h / w : 1.3,
+          jumpRules: rules,
+        },
+      ),
+    [m.pages, m.readingLine, w, h, rules],
+  );
+  const pendingRuleFromPx = useMemo(() => {
+    let maxPx = 0;
+    for (const r of rules) {
+      if (
+        r.enabled &&
+        (state.fired[r.id] || 0) < r.times &&
+        (!r.activateAfter || state.fired[r.activateAfter] > 0)
+      ) {
+        maxPx = Math.max(maxPx, grid.pixel(at(r.from)));
+      }
+    }
+    return maxPx;
+  }, [rules, state.fired, grid]);
+  const endPx = scrollEndPx(grid.y[count], line, h, pendingRuleFromPx);
+  const endG = grid.globalAt(endPx);
   const g = useRef(0),
     last = useRef(0),
     top = useRef(0);
@@ -189,7 +236,7 @@ function View({ initial }: { initial: SongMeta }) {
   function move(next: number) {
     const el = box.current;
     if (!el) return;
-    g.current = clamp(next, 0, count);
+    g.current = clamp(next, 0, endG);
     top.current = grid.pixel(g.current);
     el.scrollTop = top.current;
     const a = Math.max(0, Math.floor(grid.globalAt(top.current - line)) - 2);
@@ -205,7 +252,7 @@ function View({ initial }: { initial: SongMeta }) {
   }
   useLayoutEffect(() => {
     if (!paged) move(g.current);
-  }, [grid, h, line, paged]);
+  }, [grid, h, line, paged, endG]);
   useEffect(() => {
     const ro = new ResizeObserver(() =>
       setSize([box.current!.clientWidth, box.current!.clientHeight]),
@@ -233,17 +280,16 @@ function View({ initial }: { initial: SongMeta }) {
     };
   }, []);
   function play() {
+    if (endG > 0 && g.current >= endG - 0.002) move(0);
     startAt.current = performance.now() + m.scroll.startDelaySec * 1000;
     setDelay(m.scroll.startDelaySec);
     setPlaying(true);
   }
-  const [state, setState] = useState(reset),
-    engine = useRef(state),
-    [trigger, setTrigger] = useState(config.trigger);
-  const [flash, setFlash] = useState(false),
-    animation = useRef(0);
-  const ink = useInk(m.id);
-  const rules = m.jumpRules;
+  function openSpeedSheet() {
+    setPlaying(false);
+    setDurSec(rec.durationSec);
+    setSpeedSheet(true);
+  }
   function update(s: typeof state) {
     if (engine.current !== s) {
       engine.current = s;
@@ -302,7 +348,7 @@ function View({ initial }: { initial: SongMeta }) {
   function advance(next: number) {
     if (animation.current || check(next)) return;
     move(next);
-    if (next >= count) setPlaying(false);
+    if (next >= endG) setPlaying(false);
   }
   useEffect(() => {
     if (!playing || paged) {
@@ -339,6 +385,28 @@ function View({ initial }: { initial: SongMeta }) {
     setPage(i);
     g.current = i;
   }
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (settings || speedSheet || editor.picking || ink.active) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (paged) {
+        if (e.key === "ArrowRight" || e.key === "PageDown") {
+          e.preventDefault();
+          turn(1);
+        } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+          e.preventDefault();
+          turn(-1);
+        }
+      } else if (e.key === " " && tag !== "BUTTON") {
+        e.preventDefault();
+        if (playing) setPlaying(false);
+        else play();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   const fingers = useRef(new Map<number, { x: number; y: number }>()).current;
   const gesture = useRef({ x: 0, y: 0, moved: false, resume: false });
   function down(e: PE<HTMLDivElement>) {
@@ -372,7 +440,13 @@ function View({ initial }: { initial: SongMeta }) {
       ink.point(e);
       return;
     }
-    if (!paged && a.moved) {
+    if (paged && !other && a.moved) {
+      const rawDx = x - a.x;
+      const blocked =
+        (rawDx > 0 && page <= 0) || (rawDx < 0 && page + stepSize >= count);
+      setSwiping(true);
+      setSwipeDx(blocked ? rawDx * 0.25 : rawDx);
+    } else if (!paged && a.moved) {
       if (other)
         zoomTo(
           clamp(
@@ -399,6 +473,10 @@ function View({ initial }: { initial: SongMeta }) {
       ink.end(e.type !== "pointerup");
       return;
     }
+    if (paged) {
+      setSwiping(false);
+      setSwipeDx(0);
+    }
     const a = gesture.current,
       dx = e.clientX - a.x;
     if (e.type === "pointerup") {
@@ -424,7 +502,7 @@ function View({ initial }: { initial: SongMeta }) {
     if (a.resume && (!a.moved || config.resume)) setPlaying(true);
   }
   const speed = (n: number) =>
-    edit({ scroll: { ...m.scroll, speed: clamp(n, 1, 300) } });
+    edit({ scroll: { ...m.scroll, speed: clamp(n, 1, MAX_SPEED) } });
   function leaf(i: number) {
     const aspect = m.pages[i].aspect,
       pw = paged ? Math.min(w / stepSize, h / aspect) : width;
@@ -461,16 +539,51 @@ function View({ initial }: { initial: SongMeta }) {
         }}
       >
         {paged ? (
-          m.pages.slice(page, page + stepSize).map((p) => leaf(p.index))
+          <div
+            className={"paged-stage" + (swiping ? " dragging" : "")}
+            style={
+              swipeDx
+                ? { transform: "translateX(" + swipeDx + "px)" }
+                : undefined
+            }
+          >
+            {m.pages.slice(page, page + stepSize).map((p) => leaf(p.index))}
+          </div>
         ) : (
           <div
-            style={{ position: "relative", width, height: grid.y[count] + h }}
+            style={{
+              position: "relative",
+              width,
+              height: Math.max(h, Math.ceil(endPx + h)),
+            }}
           >
             {m.pages.slice(range[0], range[1] + 1).map((p) => leaf(p.index))}
             {!ink.active && editor.marks(grid, line, playing)}
           </div>
         )}
       </div>
+      {paged && controls && !ink.active && !editor.picking && (
+        <>
+          {page > 0 && (
+            <button
+              className="edge-turn prev"
+              aria-label="翻到上一页"
+              onClick={() => turn(-1)}
+            >
+              <ChevronLeft />
+            </button>
+          )}
+          {page + stepSize < count && (
+            <button
+              className="edge-turn next"
+              aria-label="翻到下一页"
+              onClick={() => turn(1)}
+            >
+              <ChevronRight />
+            </button>
+          )}
+        </>
+      )}
       {!paged && (!hidden || flash) && (
         <div className={flash ? "line flash" : "line"} style={{ top: line }} />
       )}
@@ -552,6 +665,12 @@ function View({ initial }: { initial: SongMeta }) {
                 {trigger === "auto" ? "自动" : "手动"}跳转
               </button>
               <button onClick={resetRound}>重置轮次</button>
+              {!paged && (
+                <button className="rec-pill" onClick={openSpeedSheet}>
+                  <Sparkles />
+                  推荐速度
+                </button>
+              )}
             </div>
             {rules.length > 0 && (
               <small className="counts">
@@ -567,11 +686,32 @@ function View({ initial }: { initial: SongMeta }) {
             <div className="row">
               {paged ? (
                 <>
-                  <button onClick={() => turn(-1)}>
+                  <button
+                    className="page-nav"
+                    disabled={page <= 0}
+                    onClick={() => turn(-1)}
+                  >
                     <ChevronLeft />
                     上一页
                   </button>
-                  <button onClick={() => turn(1)}>
+                  <input
+                    className="grow"
+                    type="range"
+                    min="1"
+                    max={Math.max(1, count)}
+                    aria-label="页码"
+                    value={page + 1}
+                    onChange={(e) => {
+                      const next = clamp(+e.target.value - 1, 0, count - 1);
+                      setPage(next);
+                      g.current = next;
+                    }}
+                  />
+                  <button
+                    className="page-nav"
+                    disabled={page + stepSize >= count}
+                    onClick={() => turn(1)}
+                  >
                     下一页
                     <ChevronRight />
                   </button>
@@ -596,7 +736,7 @@ function View({ initial }: { initial: SongMeta }) {
                     className="grow"
                     type="range"
                     min="1"
-                    max="300"
+                    max={Math.max(MAX_SPEED, m.scroll.speed)}
                     aria-label="速度"
                     value={m.scroll.speed}
                     onChange={(e) => speed(+e.target.value)}
@@ -608,7 +748,13 @@ function View({ initial }: { initial: SongMeta }) {
                   >
                     <Plus />
                   </button>
-                  <b className="speed-num">{m.scroll.speed}</b>
+                  <button
+                    className="speed-num"
+                    title="点击打开推荐速度"
+                    onClick={openSpeedSheet}
+                  >
+                    {m.scroll.speed}
+                  </button>
                 </>
               )}
               <button
@@ -624,9 +770,88 @@ function View({ initial }: { initial: SongMeta }) {
           </div>
         </>
       )}
+      {speedSheet && (
+        <Sheet title="推荐滚动速度" close={() => setSpeedSheet(false)}>
+          <fieldset>
+            <small>
+              本谱共 {count} 页，已按页面长度
+              {rec.hasRepeats ? "和反复段落" : ""}估算合适速度（当前速度{" "}
+              {m.scroll.speed}）。
+            </small>
+            <div className="speed-presets">
+              <button
+                onClick={() => {
+                  speed(rec.slow);
+                  setSpeedSheet(false);
+                }}
+              >
+                <small>慢练识谱</small>
+                <b>{rec.slow}</b>
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  speed(rec.speed);
+                  setSpeedSheet(false);
+                }}
+              >
+                <small>标准推荐</small>
+                <b>{rec.speed}</b>
+              </button>
+              <button
+                onClick={() => {
+                  speed(rec.fast);
+                  setSpeedSheet(false);
+                }}
+              >
+                <small>轻快熟练</small>
+                <b>{rec.fast}</b>
+              </button>
+            </div>
+            <h3>按歌曲时长精确计算</h3>
+            <label>
+              歌曲大约时长 ·{" "}
+              {durSec >= 60
+                ? Math.floor(durSec / 60) +
+                  " 分 " +
+                  (durSec % 60 ? (durSec % 60) + " 秒" : "")
+                : durSec + " 秒"}
+              <input
+                type="range"
+                min="30"
+                max="480"
+                step="5"
+                value={durSec}
+                onChange={(e) => setDurSec(+e.target.value)}
+              />
+            </label>
+            <button
+              onClick={() => {
+                speed(speedForDuration(rec.normDistance, durSec));
+                setSpeedSheet(false);
+              }}
+            >
+              套用此速度（{speedForDuration(rec.normDistance, durSec)}）
+            </button>
+          </fieldset>
+        </Sheet>
+      )}
       {settings && (
         <Sheet title="阅读设置" close={() => setSettings(false)}>
           <fieldset>
+            <label>
+              看谱方式
+              <select
+                value={m.viewMode}
+                onChange={(e) => {
+                  setPlaying(false);
+                  edit({ viewMode: e.target.value as SongMeta["viewMode"] });
+                }}
+              >
+                <option value="scroll">上下滚动</option>
+                <option value="page">左右翻页</option>
+              </select>
+            </label>
             <label>
               开始倒计时 · {m.scroll.startDelaySec} 秒
               <input
