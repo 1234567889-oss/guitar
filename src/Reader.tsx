@@ -134,7 +134,7 @@ export default function Reader() {
             <ArrowLeft />
           </Link>
           <b className="grow">{summary?.title || "曲谱"}</b>
-          {summary && <span>1 / {summary.pageCount}</span>}
+          {summary && <span className="page-pill">1 / {summary.pageCount}</span>}
         </header>
       </div>
     );
@@ -493,7 +493,7 @@ function View({ initial }: { initial: SongMeta }) {
               <ArrowLeft />
             </Link>
             <b className="grow">{m.title}</b>
-            <span>
+            <span className="page-pill">
               {page + 1} / {count}
             </span>
             <button
@@ -586,6 +586,7 @@ function View({ initial }: { initial: SongMeta }) {
                     {playing ? <Pause /> : <Play />}
                   </button>
                   <button
+                    className="step-btn"
                     aria-label="减速"
                     onClick={() => speed(m.scroll.speed - 1)}
                   >
@@ -601,15 +602,17 @@ function View({ initial }: { initial: SongMeta }) {
                     onChange={(e) => speed(+e.target.value)}
                   />
                   <button
+                    className="step-btn"
                     aria-label="加速"
                     onClick={() => speed(m.scroll.speed + 1)}
                   >
                     <Plus />
                   </button>
-                  <b>{m.scroll.speed}</b>
+                  <b className="speed-num">{m.scroll.speed}</b>
                 </>
               )}
               <button
+                className="mode-btn"
                 onClick={() => {
                   setPlaying(false);
                   edit({ viewMode: paged ? "scroll" : "page" });

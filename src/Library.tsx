@@ -160,7 +160,10 @@ export default function Library() {
       .filter((f) => f.parentId === parent)
       .map((f) => (
         <div key={f.id}>
-          <div className="row" style={{ paddingLeft: Math.min(level, 4) * 10 }}>
+          <div
+            className={"row " + css.folderRow}
+            style={{ paddingLeft: Math.min(level, 4) * 10 }}
+          >
             <button
               className="grow left"
               aria-pressed={folder === f.id}
@@ -170,12 +173,14 @@ export default function Library() {
               {f.name}
             </button>
             <button
+              className={css.folderAction}
               aria-label="新建子文件夹"
               onClick={() => change("folders", undefined, f.id)}
             >
               <FolderPlus />
             </button>
             <button
+              className={css.folderAction}
               aria-label="管理文件夹"
               onClick={() => change("folders", f.id)}
             >
@@ -233,7 +238,7 @@ export default function Library() {
       </header>
       {!lib.tags.length && <small>用标签区分指弹、弹唱等曲风</small>}
       {lib.tags.map((t) => (
-        <div key={t.id} className="row">
+        <div key={t.id} className={"row " + css.folderRow}>
           <button
             className="grow left"
             aria-pressed={t.id === tag}
@@ -245,7 +250,11 @@ export default function Library() {
             <Tag color={t.color} />
             {t.name}
           </button>
-          <button aria-label="管理标签" onClick={() => change("tags", t.id)}>
+          <button
+            className={css.folderAction}
+            aria-label="管理标签"
+            onClick={() => change("tags", t.id)}
+          >
             <Ellipsis />
           </button>
         </div>
@@ -305,13 +314,34 @@ export default function Library() {
           </div>
           <div className="row">
             <button
+              className={css.syncBtn}
               title={config.demo ? "连接 GitHub 谱库" : "点击立即同步"}
               onClick={() => {
                 if (!config.demo && status.length <= 9) void queue.sync();
                 else setModal("settings");
               }}
             >
-              {config.demo ? <HardDrive /> : <Cloud />}
+              {config.demo ? (
+                <HardDrive />
+              ) : (
+                <>
+                  <span
+                    className={
+                      css.dot +
+                      " " +
+                      (status.length > 9
+                        ? css.dotErr
+                        : total > 0 || status === "正在同步" || status === "连接中"
+                          ? css.dotBusy
+                          : count > 0
+                            ? css.dotBusy
+                            : css.dotOk)
+                    }
+                    aria-hidden="true"
+                  />
+                  <Cloud />
+                </>
+              )}
               {total
                 ? "同步 " + (total - count) + "/" + total
                 : count
@@ -320,7 +350,11 @@ export default function Library() {
                     ? "同步异常"
                     : status}
             </button>
-            <button aria-label="设置" onClick={() => setModal("settings")}>
+            <button
+              className={css.iconBtn}
+              aria-label="设置"
+              onClick={() => setModal("settings")}
+            >
               <Settings2 />
             </button>
           </div>
@@ -354,7 +388,7 @@ export default function Library() {
       <div className={css.layout}>
         <aside>{side}</aside>
         <main>
-          <header>
+          <header className={css.headRow}>
             <h1>
               {folder === FAV
                 ? "我的收藏"
@@ -387,7 +421,7 @@ export default function Library() {
               全部曲谱 ({lib.songs.length})
             </button>
           </div>
-          <div className="row">
+          <div className={"row " + css.toolbar}>
             <button
               className={css.mobile}
               aria-label="分类"
@@ -405,6 +439,7 @@ export default function Library() {
               />
             </div>
             <select
+              className={css.sortSelect}
               aria-label="排序"
               value={sort}
               onChange={(e) => setSort(e.target.value)}
@@ -414,7 +449,7 @@ export default function Library() {
               <option value="date">创建时间</option>
             </select>
           </div>
-          <header>
+          <header className={css.metaRow}>
             <small>
               {songs.length} 首曲谱
               {!config.demo && lib.songs.length > 0
@@ -486,8 +521,8 @@ export default function Library() {
                   </g>
                 </g>
                 <path
-                  fill="#ffc966"
-                  stroke="#142d33"
+                  fill="#e5a94c"
+                  stroke="currentColor"
                   strokeWidth="2"
                   d="M164 102q1-21 39-15t-13 50q-18 14-26-35Z"
                 />
@@ -534,78 +569,88 @@ export default function Library() {
               )}
             </div>
           )}
-          {songs.map((s) => (
-            <article key={s.id}>
-              <Link
-                to={"/song/" + s.id}
-                onPointerDown={() => {
-                  if (!multi) void warmSong(s.id);
-                }}
-                onClick={(e) => {
-                  if (multi) {
-                    e.preventDefault();
-                    toggle(s.id);
-                  }
-                }}
-              >
-                {multi && (
-                  <span
-                    role="checkbox"
-                    aria-checked={selected.includes(s.id)}
-                    aria-label="选中"
-                  >
-                    {selected.includes(s.id) ? <Check /> : <Music2 />}
-                  </span>
-                )}
-                <Thumb src={s.thumbPath} />
-                <div className="grow">
-                  <b>{s.title}</b>
-                  <small>
-                    {s.artist || "未填写歌手"} · {s.pageCount} 页
-                  </small>
-                  <div className="wrap">
-                    {lib.tags
-                      .filter((t) => s.tagIds.includes(t.id))
-                      .map((t) => (
-                        <small
-                          key={t.id}
-                          style={{
-                            borderLeft: "3px solid " + t.color,
-                            paddingLeft: 5,
-                          }}
-                        >
-                          {t.name}
-                        </small>
-                      ))}
+          <div className={css.grid}>
+            {songs.map((s) => (
+              <article key={s.id}>
+                <Link
+                  to={"/song/" + s.id}
+                  onPointerDown={() => {
+                    if (!multi) void warmSong(s.id);
+                  }}
+                  onClick={(e) => {
+                    if (multi) {
+                      e.preventDefault();
+                      toggle(s.id);
+                    }
+                  }}
+                >
+                  {multi && (
+                    <span
+                      role="checkbox"
+                      aria-checked={selected.includes(s.id)}
+                      aria-label="选中"
+                    >
+                      {selected.includes(s.id) ? <Check /> : <Music2 />}
+                    </span>
+                  )}
+                  <div className={css.thumbWrap}>
+                    <Thumb src={s.thumbPath} />
                   </div>
-                </div>
-              </Link>
-              {!multi && (
-                <>
-                  <button
-                    className={s.favorite ? css.starBtnOn : css.starBtn}
-                    aria-label={s.favorite ? "取消收藏" : "收藏"}
-                    aria-pressed={!!s.favorite}
-                    onClick={() => setFavorite([s.id], !s.favorite).catch(warn)}
-                  >
-                    <Star />
-                  </button>
-                  <button
-                    aria-label="曲谱菜单"
-                    onClick={() => {
-                      setSelected([s.id]);
-                      setModal("batch");
-                    }}
-                  >
-                    <Ellipsis />
-                  </button>
-                </>
-              )}
-            </article>
-          ))}
+                  <div className="grow">
+                    <b className={css.cardTitle}>{s.title}</b>
+                    <small className={css.cardSub}>
+                      {s.artist || "未填写歌手"} · {s.pageCount} 页
+                    </small>
+                    {s.tagIds.length > 0 && (
+                      <div className={"wrap " + css.tagRow}>
+                        {lib.tags
+                          .filter((t) => s.tagIds.includes(t.id))
+                          .map((t) => (
+                            <span
+                              key={t.id}
+                              className={css.tagPill}
+                              style={
+                                { "--tag": t.color } as Record<string, string>
+                              }
+                            >
+                              <span className={css.tagDot} aria-hidden="true" />
+                              {t.name}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+                {!multi && (
+                  <>
+                    <button
+                      className={s.favorite ? css.starBtnOn : css.starBtn}
+                      aria-label={s.favorite ? "取消收藏" : "收藏"}
+                      aria-pressed={!!s.favorite}
+                      onClick={() =>
+                        setFavorite([s.id], !s.favorite).catch(warn)
+                      }
+                    >
+                      <Star />
+                    </button>
+                    <button
+                      className={css.menuBtn}
+                      aria-label="曲谱菜单"
+                      onClick={() => {
+                        setSelected([s.id]);
+                        setModal("batch");
+                      }}
+                    >
+                      <Ellipsis />
+                    </button>
+                  </>
+                )}
+              </article>
+            ))}
+          </div>
           {multi && (
             <button
-              className="primary wide"
+              className={"primary wide " + css.multiBar}
               disabled={!selected.length}
               onClick={() => setModal("batch")}
             >
