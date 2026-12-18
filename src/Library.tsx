@@ -15,6 +15,7 @@ import {
   Music2,
   Check,
   Tag,
+  Star,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { nanoid } from "nanoid";
@@ -25,6 +26,7 @@ import {
   getSong,
   queue,
   saveLibrary,
+  setFavorite,
   stopCacheAll,
   syncIfStale,
   useStore,
@@ -35,19 +37,37 @@ import type { SongMeta, SongSummary } from "./model";
 import { Settings } from "./Settings";
 import Upload from "./Upload";
 import css from "./library.module.css";
+
+const FAV = "@fav";
+let lastFolder: string | null = null;
+
 export default function Library() {
   const { lib, recent, status, count, ready, total, cachedCount, prefetch } =
     useStore();
   useEffect(() => {
     syncIfStale(10000);
   }, []);
-  const [folder, setFolder] = useState("*"),
+  const [folder, setFolderState] = useState(() => lastFolder ?? "*"),
     [tag, setTag] = useState(""),
     [q, setQuery] = useState(""),
     [sort, setSort] = useState("recent"),
     [modal, setModal] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [song, setSong] = useState<SongMeta>();
+  const setFolder = (id: string) => {
+    lastFolder = id;
+    setFolderState(id);
+  };
+  const favCount = lib.songs.filter((s) => s.favorite).length;
+  useEffect(() => {
+    if (!ready || lastFolder !== null) return;
+    if (config.startInFavorites && favCount > 0) {
+      lastFolder = FAV;
+      setFolderState(FAV);
+    } else if (lib.songs.length > 0) {
+      lastFolder = "*";
+    }
+  }, [ready, favCount, lib.songs.length]);
   const close = () => {
     setModal("");
     setSong(undefined);
@@ -60,7 +80,8 @@ export default function Library() {
   const songs = lib.songs
     .filter(
       (s) =>
-        (folder === "*" || folder === (s.folderId || "")) &&
+        (folder === "*" ||
+          (folder === FAV ? !!s.favorite : folder === (s.folderId || ""))) &&
         (!tag || s.tagIds.includes(tag)) &&
         [s.title, s.artist]
           .join(" ")
@@ -167,6 +188,17 @@ export default function Library() {
   }
   const side = (
     <>
+      <button
+        className="wide left"
+        aria-pressed={folder === FAV}
+        onClick={() => {
+          setTag("");
+          filter(FAV);
+        }}
+      >
+        <Star className={css.starOn} />
+        我的收藏<span className={css.count}>{favCount}</span>
+      </button>
       <button
         className="wide left"
         aria-pressed={folder === "*"}
@@ -324,12 +356,37 @@ export default function Library() {
         <main>
           <header>
             <h1>
-              {!folder
-                ? "未分类"
-                : lib.folders.find((f) => f.id === folder)?.name || "我的谱库"}
+              {folder === FAV
+                ? "我的收藏"
+                : !folder
+                  ? "未分类"
+                  : lib.folders.find((f) => f.id === folder)?.name ||
+                    "我的谱库"}
             </h1>
             {add}
           </header>
+          <div className={css.tabs}>
+            <button
+              aria-pressed={folder === FAV}
+              onClick={() => {
+                setTag("");
+                setFolder(FAV);
+              }}
+            >
+              <Star className={folder === FAV ? css.starOn : ""} />
+              我的收藏 ({favCount})
+            </button>
+            <button
+              aria-pressed={folder === "*"}
+              onClick={() => {
+                setTag("");
+                setFolder("*");
+              }}
+            >
+              <LibraryBig />
+              全部曲谱 ({lib.songs.length})
+            </button>
+          </div>
           <div className="row">
             <button
               className={css.mobile}
@@ -446,14 +503,18 @@ export default function Library() {
               <h2>
                 {!ready
                   ? "正在加载谱库"
-                  : lib.songs.length
-                    ? "没有匹配的曲谱"
-                    : "从第一首曲谱开始"}
+                  : folder === FAV && !q && !tag && lib.songs.length
+                    ? "收藏夹还是空的"
+                    : lib.songs.length
+                      ? "没有匹配的曲谱"
+                      : "从第一首曲谱开始"}
               </h2>
               <p>
-                {lib.songs.length
-                  ? "换个关键词或清除筛选条件"
-                  : "导入图片或 PDF，也可以直接拍下手边的谱子。"}
+                {folder === FAV && !q && !tag && lib.songs.length
+                  ? "点曲谱右侧的星星，把常弹的谱子收进来，下次打开软件会直接显示这里。"
+                  : lib.songs.length
+                    ? "换个关键词或清除筛选条件"
+                    : "导入图片或 PDF，也可以直接拍下手边的谱子。"}
               </p>
               {lib.songs.length ? (
                 <button
@@ -463,7 +524,7 @@ export default function Library() {
                     setQuery("");
                   }}
                 >
-                  清除筛选
+                  {folder === FAV && !q && !tag ? "去全部曲谱挑选" : "清除筛选"}
                 </button>
               ) : (
                 <button onClick={() => setModal("settings")}>
@@ -520,15 +581,25 @@ export default function Library() {
                 </div>
               </Link>
               {!multi && (
-                <button
-                  aria-label="曲谱菜单"
-                  onClick={() => {
-                    setSelected([s.id]);
-                    setModal("batch");
-                  }}
-                >
-                  <Ellipsis />
-                </button>
+                <>
+                  <button
+                    className={s.favorite ? css.starBtnOn : css.starBtn}
+                    aria-label={s.favorite ? "取消收藏" : "收藏"}
+                    aria-pressed={!!s.favorite}
+                    onClick={() => setFavorite([s.id], !s.favorite).catch(warn)}
+                  >
+                    <Star />
+                  </button>
+                  <button
+                    aria-label="曲谱菜单"
+                    onClick={() => {
+                      setSelected([s.id]);
+                      setModal("batch");
+                    }}
+                  >
+                    <Ellipsis />
+                  </button>
+                </>
               )}
             </article>
           ))}
@@ -552,7 +623,8 @@ export default function Library() {
       {modal === "add" && (
         <Upload
           song={song}
-          folder={folder === "*" ? "" : folder}
+          folder={folder === "*" || folder === FAV ? "" : folder}
+          defaultFavorite={folder === FAV}
           close={close}
         />
       )}
@@ -573,6 +645,28 @@ export default function Library() {
                 编辑资料与页面
               </button>
             )}
+            {(() => {
+              const allFav =
+                selected.length > 0 &&
+                selected.every(
+                  (id) => lib.songs.find((s) => s.id === id)?.favorite,
+                );
+              return (
+                <button
+                  onClick={() => {
+                    setFavorite(selected, !allFav)
+                      .then(() => {
+                        close();
+                        setSelected([]);
+                      })
+                      .catch(warn);
+                  }}
+                >
+                  <Star className={allFav ? "" : css.starOn} />
+                  {allFav ? "移出我的收藏" : "加入我的收藏"}
+                </button>
+              );
+            })()}
             <select
               value="-"
               onChange={(e) => {

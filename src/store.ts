@@ -21,6 +21,7 @@ export const config = {
   resume: true,
   pin: "",
   autoCache: false,
+  startInFavorites: true,
   ...(JSON.parse(localStorage.getItem(key) || "{}") as Record<string, never>),
 };
 document.documentElement.dataset.theme = config.theme;
@@ -263,6 +264,7 @@ export function saveSong(
     thumbPath,
     createdAt,
     lastOpenedAt,
+    favorite,
   } = m;
   const summary: SongSummary = {
     id,
@@ -274,6 +276,7 @@ export function saveSong(
     thumbPath,
     createdAt,
     lastOpenedAt,
+    ...(favorite !== undefined ? { favorite } : {}),
     updatedAt: now(),
   };
   const full = { ...m, ...summary };
@@ -319,6 +322,20 @@ export async function batch(
   }
   await saveLibrary({ ...lib, songs }, changes, !edit);
   void refreshCachedCount();
+}
+
+export async function setFavorite(ids: string[], favorite: boolean) {
+  const target = new Set(ids);
+  const ts = now();
+  const lib = current();
+  const songs = lib.songs.map((s) =>
+    target.has(s.id) ? { ...s, favorite, updatedAt: ts } : s,
+  );
+  for (const id of ids) {
+    const cached = metaCache.get(id);
+    if (cached) metaCache.set(id, { ...cached, favorite, updatedAt: ts });
+  }
+  await saveLibrary({ ...lib, songs });
 }
 
 export function stopCacheAll() {

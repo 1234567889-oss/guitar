@@ -19,6 +19,7 @@ export interface SongSummary {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt?: string;
+  favorite?: boolean;
 }
 
 export interface SongMeta extends SongSummary {

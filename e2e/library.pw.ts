@@ -74,4 +74,13 @@ test("移动端分类、批量移动、图片修订和备份", async ({ page: p 
       (path) => path === "library.json" || path.startsWith("songs/"),
     ),
   ).toBe(true);
+  await click("关闭");
+  // Star "曲一", reload app, and verify startup opens directly in "我的收藏".
+  await p.getByRole("button", { name: "收藏", exact: true }).first().click();
+  await p.reload();
+  await expect(p.getByRole("heading", { name: "我的收藏" })).toBeVisible();
+  await expect(p.locator("article")).toHaveCount(1);
+  await expect(p.locator("article")).toContainText("曲一");
+  await p.getByRole("button", { name: /全部曲谱/ }).first().click();
+  await expect(p.locator("article")).toHaveCount(2);
 });

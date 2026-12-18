@@ -660,6 +660,14 @@ function View({ initial }: { initial: SongMeta }) {
             <label>
               <input
                 type="checkbox"
+                checked={!!m.favorite}
+                onChange={() => edit({ favorite: !m.favorite })}
+              />
+              收藏这首曲谱
+            </label>
+            <label>
+              <input
+                type="checkbox"
                 checked={spread}
                 onChange={() => setSpread(!spread)}
               />

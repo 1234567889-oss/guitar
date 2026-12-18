@@ -65,7 +65,35 @@
   min-width: 0;
 }
 .layout main > header:first-child {
-  margin-bottom: 22px;
+  margin-bottom: 12px;
+}
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.tabs button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 0 12px;
+}
+.tabs button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.starOn {
+  color: #e59b17;
+  fill: #e59b17;
+}
+.starBtn {
+  color: var(--muted);
+}
+.starBtnOn {
+  color: #e59b17;
+}
+.starBtnOn svg {
+  fill: #e59b17;
 }
 .layout main > header {
   margin: 8px 0;

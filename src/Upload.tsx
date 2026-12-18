@@ -20,16 +20,21 @@ const isPDF = (f: File) =>
 export default function Upload({
   song,
   folder,
+  defaultFavorite = false,
   close,
 }: {
   song?: SongMeta;
   folder: string;
+  defaultFavorite?: boolean;
   close: () => void;
 }) {
   const lib = useStore((s) => s.lib);
   const [title, setTitle] = useState(song?.title || ""),
     [artist, setArtist] = useState(song?.artist || ""),
-    [folderId, setFolderId] = useState(song ? song.folderId || "" : folder);
+    [folderId, setFolderId] = useState(song ? song.folderId || "" : folder),
+    [favorite, setFavorite] = useState(
+      song ? !!song.favorite : defaultFavorite,
+    );
   const [tags, setTags] = useState(song?.tagIds || []),
     [items, setItems] = useState<Item[]>([]),
     [mode, setMode] = useState("append"),
@@ -143,6 +148,7 @@ export default function Upload({
         artist: artist.trim(),
         tagIds: tags,
         folderId: folderId || null,
+        favorite,
         updatedAt: now(),
         pages: all,
         pageCount: all.length,
@@ -305,6 +311,14 @@ export default function Upload({
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={favorite}
+            onChange={(e) => setFavorite(e.target.checked)}
+          />
+          加入我的收藏
         </label>
         <div className="wrap">
           {lib.tags.map((t) => (

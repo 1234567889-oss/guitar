@@ -216,6 +216,16 @@ export function Settings({ close }: { close: () => void }) {
         <label>
           <input
             type="checkbox"
+            checked={s.startInFavorites}
+            onChange={(e) =>
+              setSettings({ ...s, startInFavorites: e.target.checked })
+            }
+          />
+          启动时默认打开「我的收藏」（有收藏时）
+        </label>
+        <label>
+          <input
+            type="checkbox"
             checked={s.resume}
             onChange={(e) => setSettings({ ...s, resume: e.target.checked })}
           />
