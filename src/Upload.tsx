@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { Sheet, Thumb } from "./common";
-import { photo, openPdf, pdfThumb } from "./media";
+import { photo, openPdf, pdfThumb, preparePickedFile } from "./media";
 import {
   config,
   filesOf,
@@ -27,7 +27,8 @@ const isPDF = (f: File) =>
   f.type === "application/pdf" || /\.pdf$/i.test(f.name);
 const isImage = (f: File) =>
   f.type.startsWith("image/") ||
-  /\.(jpe?g|png|webp|bmp|gif|avif|heic)$/i.test(f.name);
+  /\.(jpe?g|png|webp|bmp|gif|avif|heic|heif)$/i.test(f.name) ||
+  (!f.type && !/\.[a-z0-9]{2,5}$/i.test(f.name));
 export default function Upload({
   song,
   folder,
@@ -50,24 +51,38 @@ export default function Upload({
     [items, setItems] = useState<Item[]>([]),
     [mode, setMode] = useState("append"),
     [progress, setProgress] = useState(-1),
+    [preparing, setPreparing] = useState(""),
     [error, setError] = useState("");
   const [drag, setDrag] = useState(0),
     [start, setStart] = useState(0);
-  function pick(files: FileList | null) {
-    const next = [
-      ...items,
-      ...Array.from(files || [], (file) => ({ file, angle: 0, id: nanoid() })),
-    ];
-    if (next.some((i) => !isPDF(i.file) && !isImage(i.file)))
-      return setError("请选择 JPG、PNG、WEBP 图片或 PDF");
-    if (next.some((i) => isPDF(i.file)) && next.length !== 1)
-      return setError("每次请选择一个 PDF 或多张图片");
-    if (next.some((i) => isPDF(i.file) && i.file.size > 50 * 1024 * 1024))
-      return setError("PDF 不能超过 50 MB");
-    if (!title && next.length)
-      setTitle(next[0].file.name.replace(/\.[^.]+$/, ""));
-    setItems(next);
+  async function pick(fileList: FileList | null) {
+    const raw = Array.from(fileList || []);
+    if (!raw.length) return;
     setError("");
+    setPreparing("正在读取所选文件…");
+    try {
+      const prepared: Item[] = [];
+      for (const f of raw) {
+        const ready = await preparePickedFile(f, () =>
+          setPreparing("正在转换 HEIC/HEIF 照片…"),
+        );
+        prepared.push({ file: ready, angle: 0, id: nanoid() });
+      }
+      const next = [...items, ...prepared];
+      if (next.some((i) => !isPDF(i.file) && !isImage(i.file)))
+        return setError("请选择 JPG、PNG、WEBP、HEIC 图片或 PDF");
+      if (next.some((i) => isPDF(i.file)) && next.length !== 1)
+        return setError("每次请选择一个 PDF 或多张图片");
+      if (next.some((i) => isPDF(i.file) && i.file.size > 50 * 1024 * 1024))
+        return setError("PDF 不能超过 50 MB");
+      if (!title && next.length)
+        setTitle(next[0].file.name.replace(/\.[^.]+$/, ""));
+      setItems(next);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setPreparing("");
+    }
   }
   function move(from: number, to: number) {
     const a = items.slice();
@@ -183,10 +198,10 @@ export default function Upload({
     <Sheet
       title={song ? "编辑曲谱" : "导入曲谱"}
       close={() => {
-        if (progress < 0) close();
+        if (progress < 0 && !preparing) close();
       }}
     >
-      <fieldset disabled={progress >= 0}>
+      <fieldset disabled={progress >= 0 || !!preparing}>
         <div className="row pick-row">
           <label className="pick">
             <ImagePlus />
@@ -197,8 +212,10 @@ export default function Upload({
               multiple
               accept="image/*"
               onChange={(e) => {
-                pick(e.target.files);
-                e.target.value = "";
+                const input = e.currentTarget;
+                void pick(input.files).finally(() => {
+                  input.value = "";
+                });
               }}
             />
           </label>
@@ -210,8 +227,10 @@ export default function Upload({
               type="file"
               accept="application/pdf,.pdf"
               onChange={(e) => {
-                pick(e.target.files);
-                e.target.value = "";
+                const input = e.currentTarget;
+                void pick(input.files).finally(() => {
+                  input.value = "";
+                });
               }}
             />
           </label>
@@ -224,13 +243,18 @@ export default function Upload({
               capture="environment"
               accept="image/*"
               onChange={(e) => {
-                pick(e.target.files);
-                e.target.value = "";
+                const input = e.currentTarget;
+                void pick(input.files).finally(() => {
+                  input.value = "";
+                });
               }}
             />
           </label>
         </div>
-        <small>相册支持多选图片；PDF 每次选 1 个（50 MB 以内）</small>
+        <small>
+          {preparing ||
+            "相册支持多选图片（含 HEIC/HEIF 自动转换）；PDF 每次选 1 个（50 MB 以内）"}
+        </small>
         {song && items.length > 0 && (
           <>
             <select value={mode} onChange={(e) => setMode(e.target.value)}>
