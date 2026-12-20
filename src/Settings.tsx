@@ -224,8 +224,9 @@ export function Settings({ close }: { close: () => void }) {
               setSettings({ ...s, trigger: e.target.value as typeof s.trigger })
             }
           >
-            <option value="auto">自动</option>
-            <option value="manual">手动</option>
+            <option value="auto">自动跳转（滚到红线自动跳）</option>
+            <option value="manual">手动确认（滚到红线弹按钮）</option>
+            <option value="active">主动跳转（随时点按钮直达）</option>
           </select>
         </label>
         <label>

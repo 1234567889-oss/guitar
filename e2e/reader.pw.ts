@@ -43,5 +43,11 @@ test("导入、滚动、翻页、重开", async ({ page: p }) => {
   await click("播放");
   await click("↩ 跳回 反复1");
   await expect(p.getByText("反复1 1/1")).toBeVisible();
+  await click("暂停");
+  await click("重置轮次");
+  await click("手动跳转");
+  await expect(p.getByRole("button", { name: "主动跳转" })).toBeVisible();
+  await p.getByRole("button", { name: "↩ 跳到 反复1" }).click();
+  await expect(p.getByText("反复1 1/1")).toBeVisible();
   expect(errors).toEqual([]);
 });

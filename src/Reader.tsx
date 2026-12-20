@@ -19,7 +19,7 @@ import {
   ChevronRight,
   Sparkles,
 } from "lucide-react";
-import type { SongMeta } from "./model";
+import type { JumpRule, SongMeta } from "./model";
 import {
   queue,
   config,
@@ -309,17 +309,15 @@ function View({ initial }: { initial: SongMeta }) {
     update(reset());
   });
   useEffect(() => () => cancelAnimationFrame(animation.current), []);
-  function handle({ state, action }: Result) {
-    update(state);
-    if (action.type !== "jump") return false;
-    const dest = rules.find((r) => r.id === action.ruleId)!.to;
+  function animateTo(dest: JumpRule["to"]) {
     if (paged) {
       setPage(dest.page);
       g.current = dest.page;
-      return true;
+      return;
     }
+    cancelAnimationFrame(animation.current);
     const from = top.current,
-      to = grid.pixel(at(dest)),
+      to = Math.min(endPx, grid.pixel(at(dest))),
       t0 = performance.now();
     function animate(t: number) {
       const progress = clamp((t - t0) / 150);
@@ -332,9 +330,26 @@ function View({ initial }: { initial: SongMeta }) {
       }
     }
     animation.current = requestAnimationFrame(animate);
+  }
+  function jumpToRule(r: JumpRule) {
+    update({
+      pendingManual: null,
+      fired: {
+        ...engine.current.fired,
+        [r.id]: (engine.current.fired[r.id] || 0) + 1,
+      },
+    });
+    animateTo(r.to);
+  }
+  function handle({ state, action }: Result) {
+    update(state);
+    if (action.type !== "jump") return false;
+    const dest = rules.find((r) => r.id === action.ruleId)!.to;
+    animateTo(dest);
     return true;
   }
   function check(next: number, drag = false) {
+    if (trigger === "active") return false;
     const armed = engine.current.pendingManual?.armedAtG ?? g.current;
     return handle(
       step(rules, engine.current, g.current, next, {
@@ -376,7 +391,7 @@ function View({ initial }: { initial: SongMeta }) {
     return () => cancelAnimationFrame(frame);
   });
   function turn(dir: number) {
-    if (dir > 0) {
+    if (dir > 0 && trigger !== "active") {
       const res = flip(rules, engine.current, page, stepSize, trigger);
       if (handle(res) || res.action.type === "offerManual") return;
     } else update({ ...engine.current, pendingManual: null });
@@ -590,7 +605,35 @@ function View({ initial }: { initial: SongMeta }) {
       {playing && delay > 0 && <b className="delay">{delay}</b>}
       {ink.bar}
       {editor.overlay}
-      {!ink.active && state.pendingManual && (
+      {!ink.active && !editor.picking && trigger === "active" && (
+        <div className={"quick-jumps" + (controls ? "" : " low")}>
+          {rules.filter((r) => r.enabled).length > 0
+            ? rules
+                .filter((r) => r.enabled)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    className="primary quick-jump-btn"
+                    onClick={() => jumpToRule(r)}
+                  >
+                    {at(r.to) <= at(r.from) ? "↩" : "↪"} 跳到 {r.label}
+                  </button>
+                ))
+            : controls && (
+                <button
+                  className="quick-jump-empty"
+                  onClick={() => {
+                    setPlaying(false);
+                    if (paged) edit({ viewMode: "scroll" });
+                    editor.open();
+                  }}
+                >
+                  + 先设置跳转位置
+                </button>
+              )}
+        </div>
+      )}
+      {!ink.active && trigger !== "active" && state.pendingManual && (
         <button
           className="offer primary"
           onClick={() => handle(confirmManual(rules, engine.current))}
@@ -655,14 +698,26 @@ function View({ initial }: { initial: SongMeta }) {
                 编辑跳转
               </button>
               <button
+                className={trigger === "active" ? "active-pill" : undefined}
                 onClick={() => {
-                  const next = trigger === "auto" ? "manual" : "auto";
+                  const next =
+                    trigger === "auto"
+                      ? "manual"
+                      : trigger === "manual"
+                        ? "active"
+                        : "auto";
                   setTrigger(next);
+                  if (next === "active")
+                    update({ ...engine.current, pendingManual: null });
                   config.trigger = next;
                   localStorage.setItem(key, JSON.stringify(config));
                 }}
               >
-                {trigger === "auto" ? "自动" : "手动"}跳转
+                {trigger === "auto"
+                  ? "自动跳转"
+                  : trigger === "manual"
+                    ? "手动跳转"
+                    : "主动跳转"}
               </button>
               <button onClick={resetRound}>重置轮次</button>
               {!paged && (

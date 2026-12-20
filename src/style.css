@@ -313,6 +313,28 @@ header {
   font-size: 0;
 }
 
+.title-label {
+  justify-content: space-between;
+  align-items: center;
+}
+
+button.ocr-btn {
+  min-height: 30px;
+  min-width: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  border-color: transparent;
+  gap: 4px;
+}
+
+button.ocr-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
 .wide,
 progress {
   width: 100%;

@@ -4,12 +4,19 @@ import { Sheet } from "./common";
 import type { JumpRule, ScorePos } from "./model";
 import { at } from "./core/jumpEngine";
 import { clamp } from "./core/layout";
-const labels = {
+const labels: Record<JumpRule["kind"], string> = {
   repeat: "反复",
-  ds: "D.S.",
-  dc: "D.C.",
-  coda: "To Coda",
-  custom: "自定义",
+  dc: "从头反复",
+  ds: "跳回记号处",
+  coda: "跳到尾声",
+  custom: "自定义跳转",
+};
+const descriptions: Record<JumpRule["kind"], string> = {
+  repeat: "滚到结束红线时，跳回前面设定的起点",
+  dc: "直接跳回整首曲谱最开头，只需选触发点",
+  ds: "跳回前面标记的任意记号位置",
+  coda: "反复过一次后，再经过时跳过中间段直达尾声",
+  custom: "自由指定起点和落点，适合一房二房等复杂反复",
 };
 const zero = { page: 0, y: 0 };
 export function useEditor(
@@ -98,9 +105,12 @@ export function useEditor(
       <Sheet title="选择跳转类型" close={close}>
         <fieldset>
           {(Object.keys(labels) as JumpRule["kind"][]).map((k) => (
-            <button key={k} onClick={() => create(k)}>
-              {labels[k]}
-            </button>
+            <div className="jump-kind" key={k}>
+              <button className="wide" onClick={() => create(k)}>
+                {labels[k]}
+              </button>
+              <small>{descriptions[k]}</small>
+            </div>
           ))}
         </fieldset>
       </Sheet>

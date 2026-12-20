@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Camera,
   Files,
@@ -6,11 +6,18 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCw,
+  Sparkles,
   X,
 } from "lucide-react";
 import { nanoid } from "nanoid";
 import { Sheet, Thumb } from "./common";
 import { photo, openPdf, pdfThumb, preparePickedFile } from "./media";
+import {
+  cleanTitle,
+  detectTitleFromImage,
+  detectTitleFromPdf,
+  isGenericFilename,
+} from "./core/titleOcr";
 import {
   config,
   filesOf,
@@ -52,9 +59,36 @@ export default function Upload({
     [mode, setMode] = useState("append"),
     [progress, setProgress] = useState(-1),
     [preparing, setPreparing] = useState(""),
+    [recognizing, setRecognizing] = useState(false),
     [error, setError] = useState("");
+  const userEditedTitle = useRef(!!song?.title);
   const [drag, setDrag] = useState(0),
     [start, setStart] = useState(0);
+  async function recognizeTitle(file: File, force = false) {
+    setRecognizing(true);
+    try {
+      let detected = "";
+      if (isPDF(file)) {
+        const doc = await openPdf(file);
+        try {
+          detected = await detectTitleFromPdf(doc);
+        } finally {
+          await doc.destroy();
+        }
+      } else {
+        detected = await detectTitleFromImage(file);
+      }
+      if (detected && (force || !userEditedTitle.current)) {
+        setTitle(detected);
+      } else if (force && !detected) {
+        setError("未能从谱面顶部识别出谱名，请手动输入");
+      }
+    } catch {
+      if (force) setError("谱名识别失败，请检查网络或手动输入");
+    } finally {
+      setRecognizing(false);
+    }
+  }
   async function pick(fileList: FileList | null) {
     const raw = Array.from(fileList || []);
     if (!raw.length) return;
@@ -75,9 +109,15 @@ export default function Upload({
         return setError("每次请选择一个 PDF 或多张图片");
       if (next.some((i) => isPDF(i.file) && i.file.size > 50 * 1024 * 1024))
         return setError("PDF 不能超过 50 MB");
-      if (!title && next.length)
-        setTitle(next[0].file.name.replace(/\.[^.]+$/, ""));
       setItems(next);
+      if (!title && !userEditedTitle.current && next.length) {
+        const first = next[0].file;
+        if (!isGenericFilename(first.name)) {
+          setTitle(cleanTitle(first.name) || first.name.replace(/\.[^.]+$/, ""));
+        } else {
+          void recognizeTitle(first, false);
+        }
+      }
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -325,11 +365,32 @@ export default function Upload({
           </div>
         ))}
         <label>
-          曲名
+          <span className="row title-label">
+            <span className="grow">
+              曲名{recognizing ? "（正在自动识别谱名…）" : ""}
+            </span>
+            {items.length > 0 && (
+              <button
+                type="button"
+                className="ocr-btn"
+                disabled={recognizing}
+                onClick={(e) => {
+                  e.preventDefault();
+                  void recognizeTitle(items[0].file, true);
+                }}
+              >
+                <Sparkles />
+                {recognizing ? "识别中…" : "识别谱名"}
+              </button>
+            )}
+          </span>
           <input
-            placeholder="输入曲名"
+            placeholder={recognizing ? "正在识别谱面曲名…" : "输入曲名"}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              userEditedTitle.current = true;
+              setTitle(e.target.value);
+            }}
           />
         </label>
         <label>

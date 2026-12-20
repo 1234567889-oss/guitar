@@ -312,6 +312,61 @@
   color: #f4c694;
 }
 
+.jumpbar button.active-pill {
+  background: rgba(224, 134, 82, 0.28);
+  border-color: rgba(240, 161, 94, 0.55);
+  color: #fff3e3;
+}
+
+.jump-kind {
+  display: grid;
+  gap: 3px;
+}
+
+.jump-kind small {
+  padding-inline: 4px;
+  font-size: 12px;
+}
+
+.quick-jumps {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: calc(max(env(safe-area-inset-bottom), 10px) + 142px);
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.quick-jumps.low {
+  bottom: max(env(safe-area-inset-bottom), 20px);
+}
+
+.quick-jumps button {
+  pointer-events: auto;
+  border-radius: 999px;
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 650;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.38);
+}
+
+.quick-jump-btn {
+  background: linear-gradient(135deg, #de8348, #b54d23);
+  color: #fffefb;
+}
+
+.quick-jump-empty {
+  background: rgba(24, 21, 18, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 246, 232, 0.18);
+  color: #f4c694;
+}
+
 .jumpbar button.rec-pill svg {
   width: 14px;
   height: 14px;
